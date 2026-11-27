@@ -56,10 +56,8 @@
        $('pfStatus').textContent='Configurações confirmadas na nuvem • markup '+margin+'%.';renderNav()
      }catch(e){$('pfStatus').textContent='Falha ao salvar: '+e.message;alert(e.message)}
    };
-   $('pfChangePass').onclick=async()=>{const old=$('pfOld').value,p=$('pfNew').value,confirm=$('pfConfirm').value;if(!old||p.length<6||p!==confirm)return alert('Informe a senha atual e confirme uma nova senha de pelo menos 6 caracteres.');const user=userPermissionRecord(ownKey()),expected=db.settings?.userPasswordOverrides?.[ownKey()]||user.hash;
-     if(await sha256(old)!==expected)return alert('Senha atual incorreta.');
-     db.settings=db.settings||{};db.settings.userPasswordOverrides=db.settings.userPasswordOverrides||{};db.settings.userPasswordOverrides[ownKey()]=await sha256(p);
-     try{await saveCloud();$('pfOld').value='';$('pfNew').value='';$('pfConfirm').value='';$('pfPassStatus').textContent='Senha atualizada. Use-a no próximo login.'}catch(e){alert('Não foi possível gravar a nova senha: '+e.message)}
+   $('pfChangePass').onclick=async()=>{const old=$('pfOld').value,p=$('pfNew').value,confirm=$('pfConfirm').value;if(!old||p.length<6||p!==confirm)return alert('Informe a senha atual e confirme uma nova senha de pelo menos 6 caracteres.');// V14.6: a conferência da senha atual é feita no servidor (o navegador não recebe mais as senhas).
+     try{await api('auth',{method:'POST',body:JSON.stringify({action:'change',oldHash:await sha256(old),newHash:await sha256(p)})});$('pfOld').value='';$('pfNew').value='';$('pfConfirm').value='';$('pfPassStatus').textContent='Senha atualizada. Use-a no próximo login.'}catch(e){alert('Não foi possível gravar a nova senha: '+e.message)}
    };
  }
  const navOrig=renderNav;

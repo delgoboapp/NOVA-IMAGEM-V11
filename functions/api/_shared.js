@@ -66,7 +66,67 @@ function bytesToB64Url(bytes){let binary='';for(const b of bytes) binary+=String
 function b64UrlToBytes(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const binary=atob(s);return Uint8Array.from(binary,c=>c.charCodeAt(0))}
 function encodePayload(obj){return bytesToB64Url(new TextEncoder().encode(JSON.stringify(obj)))}
 async function hmac(secret,body){const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(body)))}
-function secret(env){return env.NOVA_IMAGEM_SECRET||'nova-imagem-erp-v8-change-this-secret'}
+// A chave secreta é OBRIGATÓRIA. Sem ela, ninguém consegue logar (antes havia uma chave padrão
+// escrita no código, que permitia a quem lesse o código criar um login falso de gestor).
+export const SECRET_MISSING='Configuração de segurança ausente: cadastre a variável NOVA_IMAGEM_SECRET no Cloudflare (mínimo 32 caracteres).';
+function secret(env){const s=String(env.NOVA_IMAGEM_SECRET||'');if(s.length<32||s==='nova-imagem-erp-v8-change-this-secret')throw new Error(SECRET_MISSING);return s}
 export async function signToken(env,user){const p={u:user.username,r:user.role,n:user.name||user.username,exp:Date.now()+12*60*60*1000};const body=encodePayload(p);const sig=bytesToB64Url(await hmac(secret(env),body));return `${body}.${sig}`}
 function safeEqual(a,b){if(a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a[i]^b[i];return x===0}
 export async function verifyToken(env,request){try{const h=request.headers.get('authorization')||'';const token=h.startsWith('Bearer ')?h.slice(7):'';const [body,sigText]=token.split('.');if(!body||!sigText)return null;const expected=await hmac(secret(env),body),provided=b64UrlToBytes(sigText);if(!safeEqual(expected,provided))return null;const p=JSON.parse(new TextDecoder().decode(b64UrlToBytes(body)));if(!p.exp||p.exp<Date.now())return null;return {username:p.u,role:p.r,name:p.n}}catch{return null}}
+
+
+/* ===================== SENHAS (V14.6 SEGURANÇA) =====================
+   O navegador envia o SHA-256 da senha. No servidor, guardamos esse valor
+   protegido com sal individual + chave secreta (HMAC) na tabela ni_credentials,
+   que NUNCA é enviada ao navegador. Usuários antigos migram sozinhos no 1º login. */
+const HEX64=/^[a-f0-9]{64}$/i;
+export function isPasswordHash(v){return typeof v==='string'&&HEX64.test(v)}
+const toHex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function ensureCredentials(env){await env.DB.prepare('CREATE TABLE IF NOT EXISTS ni_credentials (username TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL, updated_at TEXT NOT NULL)').run()}
+async function protect(env,salt,clientHash){return toHex(await hmac(secret(env),'pw1:'+salt+':'+String(clientHash).toLowerCase()))}
+function sameText(a,b){a=String(a||'');b=String(b||'');if(a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
+export async function setCredential(env,username,clientHash){
+  if(!isPasswordHash(clientHash))throw new Error('Senha inválida.');
+  await ensureCredentials(env);
+  const u=String(username||'').trim().toUpperCase();
+  const salt=toHex(crypto.getRandomValues(new Uint8Array(16)));
+  await env.DB.prepare('INSERT INTO ni_credentials(username,salt,hash,updated_at) VALUES(?,?,?,?) ON CONFLICT(username) DO UPDATE SET salt=excluded.salt,hash=excluded.hash,updated_at=excluded.updated_at').bind(u,salt,await protect(env,salt,clientHash),new Date().toISOString()).run();
+}
+/** Confere a senha. Ordem: credencial nova → senha antiga (migra automaticamente). */
+export async function checkPassword(env,db,username,clientHash){
+  if(!isPasswordHash(clientHash))return false;
+  await ensureCredentials(env);
+  const u=String(username||'').trim().toUpperCase();
+  const row=await env.DB.prepare('SELECT salt,hash FROM ni_credentials WHERE username=?').bind(u).first();
+  if(row)return sameText(await protect(env,row.salt,clientHash),row.hash);
+  const custom=(db.users||[]).find(x=>String(x.username||'').trim().toUpperCase()===u);
+  const builtIn=DEFAULT_USERS.find(x=>x.username===u);
+  const legacy=db.settings?.userPasswordOverrides?.[u]||(builtIn?builtIn.hash:custom?.hash);
+  if(!legacy||!sameText(String(legacy).toLowerCase(),String(clientHash).toLowerCase()))return false;
+  await setCredential(env,u,clientHash);
+  return true;
+}
+
+/* ===================== LIMITE DE TENTATIVAS DE LOGIN ===================== */
+export async function loginAllowed(env,request,scope){
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS ni_login_attempts (k TEXT PRIMARY KEY, attempts INTEGER NOT NULL, window_start INTEGER NOT NULL)').run();
+  const k=scope+':'+(request.headers.get('CF-Connecting-IP')||'unknown'),now=Date.now();
+  const row=await env.DB.prepare('SELECT attempts,window_start FROM ni_login_attempts WHERE k=?').bind(k).first();
+  if(!row||now-Number(row.window_start)>15*60*1000){await env.DB.prepare('INSERT INTO ni_login_attempts(k,attempts,window_start) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET attempts=1,window_start=excluded.window_start').bind(k,now).run();return true}
+  if(Number(row.attempts)>=10)return false;
+  await env.DB.prepare('UPDATE ni_login_attempts SET attempts=attempts+1 WHERE k=?').bind(k).run();
+  return true;
+}
+export async function loginSucceeded(env,request,scope){const k=scope+':'+(request.headers.get('CF-Connecting-IP')||'unknown');await env.DB.prepare('DELETE FROM ni_login_attempts WHERE k=?').bind(k).run()}
+
+/* ===================== O QUE CADA PERFIL RECEBE ===================== */
+// Áreas exclusivas do gestor. O servidor já impedia não-gestores de ALTERAR estes dados;
+// agora eles também deixam de ser ENVIADOS a quem não é gestor.
+export const GESTOR_ONLY_KEYS=['payables','suppliers','wholesaleClients','wholesaleSales','candidates','auditLog','portalAnalytics'];
+export function forClient(db,user){
+  const out={...db,settings:{...(db.settings||{})}};
+  delete out.settings.userPasswordOverrides;
+  out.users=(db.users||[]).map(({hash,...rest})=>rest);
+  if(user?.role!=='gestor')for(const k of GESTOR_ONLY_KEYS)delete out[k];
+  return out;
+}
