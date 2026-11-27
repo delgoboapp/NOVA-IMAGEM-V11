@@ -1,4 +1,4 @@
-import {readDB,verifyToken,json} from './_shared.js';
+import {readDB,verifyToken,json,snapshotState} from './_shared.js';
 
 const text=v=>String(v??'').trim();
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
@@ -11,6 +11,9 @@ export async function onRequestPost(context){
   try{
     const body=await context.request.json();
     const db=await readDB(context.env);
+    // V14.6: se outro usuário salvou o sistema enquanto esta venda era montada, TUDO é desfeito (estoque incluso) e o usuário refaz.
+    const verRow=await context.env.DB.prepare('SELECT updated_at FROM app_state WHERE id=1').first();
+    const guard=context.env.DB.prepare("SELECT CASE WHEN (SELECT updated_at FROM app_state WHERE id=1) IS ? THEN 1 ELSE json('conflito') END").bind(verRow?.updated_at??null);
     db.wholesaleClients=db.wholesaleClients||[];
     db.wholesaleSales=db.wholesaleSales||[];
     db.wholesaleQuotes=db.wholesaleQuotes||[];
@@ -38,8 +41,8 @@ export async function onRequestPost(context){
       sale.cancelled=true;sale.cancelledAt=new Date().toISOString();sale.cancelledBy=text(user.username);sale.cancelReason=action==='RETURN_TO_QUOTE'?'RETORNADO A ORÇAMENTO':'EXCLUÍDO';
       db.auditLog.unshift({id:uid(),at:new Date().toISOString(),module:'ATACADO',action:action==='RETURN_TO_QUOTE'?'RETORNO A ORÇAMENTO':'EXCLUSÃO',target:sale.clientName,details:`Pedido ${sale.number}`,user:text(user.username)});
       db.updatedAt=new Date().toISOString();
-      statements.push(context.env.DB.prepare(`INSERT INTO app_state (id,data,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at`).bind(JSON.stringify(db),db.updatedAt));
-      await context.env.DB.batch(statements);
+      statements.unshift(guard);statements.push(context.env.DB.prepare(`UPDATE app_state SET data=?,updated_at=? WHERE id=1`).bind(JSON.stringify(db),db.updatedAt));
+      await snapshotState(context.env,'ATACADO',user.username);await context.env.DB.batch(statements);
       return json({ok:true,quote,updatedAt:db.updatedAt});
     }
 
@@ -82,10 +85,10 @@ export async function onRequestPost(context){
       statements.push(context.env.DB.prepare('UPDATE price_products SET stock_quantity=?, updated_at=CURRENT_TIMESTAMP WHERE id=?').bind(x.next,Number(x.p.id)));
       statements.push(context.env.DB.prepare(`INSERT INTO price_product_history (product_id,internal_code,action,field_name,old_value,new_value,reason,changed_by) VALUES (?,?,?,?,?,?,?,?)`).bind(Number(x.p.id),text(x.p.internal_code),'CONSUMIR_PEDIDO','stock_quantity',String(x.current),String(x.next),`Saída do pedido ${orderNumber} • ATACADO`,text(user.username)));
     }
-    statements.push(context.env.DB.prepare(`INSERT INTO app_state (id,data,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at`).bind(JSON.stringify(db),db.updatedAt));
-    await context.env.DB.batch(statements);
+    statements.unshift(guard);statements.push(context.env.DB.prepare(`UPDATE app_state SET data=?,updated_at=? WHERE id=1`).bind(JSON.stringify(db),db.updatedAt));
+    await snapshotState(context.env,'ATACADO',user.username);await context.env.DB.batch(statements);
     return json({ok:true,sale,updatedAt:db.updatedAt});
-  }catch(e){return json({error:e?.message||'Não foi possível finalizar a venda de atacado.'},400)}
+  }catch(e){const m=String(e?.message||'');if(/malformed JSON|conflito/i.test(m))return json({error:'Outro usuário salvou o sistema ao mesmo tempo. Nada foi alterado — recarregue (Ctrl+F5) e refaça a operação.'},409);return json({error:m||'Não foi possível finalizar a venda de atacado.'},400)}
 }
 
 export function onRequest(){return json({error:'Método não permitido.'},405)}

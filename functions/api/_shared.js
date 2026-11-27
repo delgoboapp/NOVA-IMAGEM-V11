@@ -25,6 +25,9 @@ async function ensureSchema(env){
 
 function normalize(parsed={}){
   const base=EMPTY_DB();
+  // V14.7: preserva campos desconhecidos (ex.: wholesaleQuotes, fiscalDrafts) em vez de descartá-los na gravação.
+  for(const [k,v] of Object.entries(parsed||{})) if(!(k in base)) base[k]=v;
+  for(const k of ['wholesaleQuotes','fiscalDrafts']) base[k]=Array.isArray(parsed[k])?parsed[k]:[];
   for(const k of ['quotes','orders','clients','wholesaleClients','wholesaleSales','users','disabledUsers','products','suppliers','payables','purchaseOrders','reworks','agenda','purchaseAlerts','auditLog','attachments','customerFeedback','discountApprovals','userAlerts','inspirations','blogPosts','candidates','jobs']) base[k]=Array.isArray(parsed[k])?parsed[k]:[];
   base.priceConfig=parsed.priceConfig&&typeof parsed.priceConfig==='object'?parsed.priceConfig:null;
   base.settings=parsed.settings&&typeof parsed.settings==='object'?parsed.settings:{};
@@ -40,20 +43,61 @@ export async function readDB(env){
   try{return normalize(JSON.parse(row.data))}catch{return EMPTY_DB()}
 }
 
-export async function writeDB(env,db){
+// ===== V14.7 • PROTEÇÃO CONTRA PERDA DE DADOS =====
+const GUARDED=['quotes','orders','clients','wholesaleClients','wholesaleSales','wholesaleQuotes','products','suppliers','purchaseOrders'];
+const ZERO_GUARDED=['quotes','orders','clients','wholesaleClients','wholesaleSales','products'];
+const SNAP_MIN_INTERVAL_MS=20*60*1000; // no máximo 1 ponto automático a cada 20 min
+const SNAP_D1_MAX=1500000;             // bytes (limite de linha do D1 = 2 MB)
+async function gzip(text){const cs=new CompressionStream('gzip');const w=cs.writable.getWriter();w.write(new TextEncoder().encode(text));w.close();return new Uint8Array(await new Response(cs.readable).arrayBuffer())}
+export async function gunzip(bytes){const ds=new DecompressionStream('gzip');const w=ds.writable.getWriter();w.write(bytes);w.close();return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer())}
+export function countsOf(state){const c={};for(const [k,v] of Object.entries(state||{}))if(Array.isArray(v))c[k]=v.length;return c}
+export async function ensureHistory(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS app_state_history (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, reason TEXT NOT NULL, by_user TEXT, state_updated_at TEXT, raw_bytes INTEGER, gz_bytes INTEGER, counts TEXT, data_gz BLOB, r2_key TEXT)`).run();
+}
+// Guarda a versão ATUAL do estado antes de ela ser alterada. Nunca bloqueia a gravação em caso de falha.
+export async function snapshotState(env,reason,by,opts={}){
+  try{
+    await ensureHistory(env);
+    const row=await env.DB.prepare('SELECT data,updated_at FROM app_state WHERE id=1').first();
+    if(!row?.data)return null;
+    if(!opts.force){
+      const last=await env.DB.prepare('SELECT created_at FROM app_state_history ORDER BY id DESC LIMIT 1').first();
+      if(last&&Date.now()-Date.parse(last.created_at)<SNAP_MIN_INTERVAL_MS)return null;
+    }
+    let counts='{}';try{counts=JSON.stringify(countsOf(JSON.parse(row.data)))}catch{}
+    const gz=await gzip(row.data),now=new Date().toISOString();
+    let blob=null,key=null;
+    if(gz.length<=SNAP_D1_MAX)blob=Array.from(gz);
+    else if(env.ANEXOS_R2){key='_protecao/estado/'+now.replace(/[:.]/g,'-')+'.json.gz';await env.ANEXOS_R2.put(key,gz,{httpMetadata:{contentType:'application/gzip'}})}
+    else return null;
+    const r=await env.DB.prepare('INSERT INTO app_state_history (created_at,reason,by_user,state_updated_at,raw_bytes,gz_bytes,counts,data_gz,r2_key) VALUES (?,?,?,?,?,?,?,?,?)').bind(now,String(reason||'AUTO'),by||null,row.updated_at||null,row.data.length,gz.length,counts,blob,key).run();
+    // retenção: 40 pontos mais recentes + 1 por dia nos últimos 45 dias (+ todos os manuais/pré-restauração dos últimos 90 dias)
+    await env.DB.prepare(`DELETE FROM app_state_history WHERE id NOT IN (SELECT id FROM app_state_history ORDER BY id DESC LIMIT 40) AND id NOT IN (SELECT MIN(id) FROM app_state_history WHERE created_at >= ? GROUP BY substr(created_at,1,10)) AND NOT (reason IN ('MANUAL','PRE-RESTAURACAO') AND created_at >= ?)`).bind(new Date(Date.now()-45*864e5).toISOString(),new Date(Date.now()-90*864e5).toISOString()).run();
+    return r.meta?.last_row_id||true;
+  }catch(e){console.error('snapshot falhou',e);return null}
+}
+// Trava de redução: impede que uma gravação "encolha" uma lista de forma suspeita (cache antigo, bug, aba velha).
+export function shrinkGuard(before,after){
+  for(const key of GUARDED){
+    const b=Array.isArray(before[key])?before[key].length:0,a=Array.isArray(after[key])?after[key].length:0;
+    if(b>0&&a===0&&ZERO_GUARDED.includes(key))throw new Error('Proteção D1: '+key+' não pode ser esvaziado.');
+    if(b>=10&&a<b*0.7&&b-a>=5)throw new Error(`Proteção D1: gravação bloqueada — "${key}" passaria de ${b} para ${a} registros. Recarregue o sistema (Ctrl+F5). Se a exclusão for intencional, peça ao GESTOR em Backup.`);
+  }
+}
+
+export async function writeDB(env,db,opts={}){
   await ensureSchema(env);
   const clean=normalize(db);
   clean.updatedAt=new Date().toISOString();
   const existing=await env.DB.prepare('SELECT data,updated_at FROM app_state WHERE id=1').first();
   if(existing?.data){
     let before;
-    try{before=JSON.parse(existing.data)}catch{throw new Error('Banco inválido. Gravação bloqueada.')} 
-    for(const key of ['orders','clients','quotes']){
-      if(Array.isArray(before[key])&&before[key].length>0&&(!Array.isArray(db[key])||db[key].length===0))throw new Error('Proteção D1: '+key+' não pode ser esvaziado.');
-    }
+    try{before=JSON.parse(existing.data)}catch{throw new Error('Banco inválido. Gravação bloqueada.')}
+    if(!opts.skipGuard)shrinkGuard(before,clean);
     const previous=existing.updated_at||before.updatedAt||null;
     const expected=db.updatedAt||null;
     if(previous!==expected)throw new Error('Conflito de versão D1. Recarregue o sistema.');
+    await snapshotState(env,opts.reason||'AUTO',opts.user||null,{force:!!opts.forceSnapshot});
     const result=await env.DB.prepare('UPDATE app_state SET data=?,updated_at=? WHERE id=1 AND updated_at IS ?').bind(JSON.stringify(clean),clean.updatedAt,existing.updated_at).run();
     if(result.meta?.changes!==1)throw new Error('Concorrência detectada. Gravação recusada.');
   }else{
@@ -129,4 +173,16 @@ export function forClient(db,user){
   out.users=(db.users||[]).map(({hash,...rest})=>rest);
   if(user?.role!=='gestor')for(const k of GESTOR_ONLY_KEYS)delete out[k];
   return out;
+}
+
+// ===== Lixeira de anexos (V14.6): nada some de verdade; fica em _lixeira/ no R2 e registrado em anexos_lixeira =====
+export async function trashAttachment(env,{kind,table,row,by}){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS anexos_lixeira (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, tabela TEXT NOT NULL, orig_id TEXT, nome TEXT, orig_key TEXT NOT NULL, trash_key TEXT NOT NULL, row_json TEXT NOT NULL, deleted_at TEXT NOT NULL, deleted_by TEXT, restored_at TEXT)`).run();
+  const key=row.r2_key,trashKey='_lixeira/'+new Date().toISOString().slice(0,10)+'/'+crypto.randomUUID()+'__'+String(key).replace(/\//g,'_');
+  const obj=await env.ANEXOS_R2.get(key);
+  if(obj){await env.ANEXOS_R2.put(trashKey,obj.body,{httpMetadata:obj.httpMetadata,customMetadata:{...(obj.customMetadata||{}),origKey:key}})}
+  else{throw new Error('Arquivo original não encontrado no R2; exclusão cancelada para não perder o registro.')}
+  await env.DB.prepare('INSERT INTO anexos_lixeira (kind,tabela,orig_id,nome,orig_key,trash_key,row_json,deleted_at,deleted_by) VALUES (?,?,?,?,?,?,?,?,?)').bind(kind,table,String(row.id),String(row.nome||row.name||row.original_name||''),key,trashKey,JSON.stringify(row),new Date().toISOString(),by||null).run();
+  await env.ANEXOS_R2.delete(key);
+  await env.DB.prepare(`DELETE FROM ${table} WHERE id=?`).bind(row.id).run();
 }

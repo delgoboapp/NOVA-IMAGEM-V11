@@ -1,4 +1,4 @@
-import {verifyToken,json} from './_shared.js';
+import {verifyToken,json,trashAttachment} from './_shared.js';
 const error=(message,status=400)=>json({error:message},status);
 const safeName=s=>String(s||'arquivo').replace(/[\\/\r\n<>"']/g,'_').slice(0,180);
 export async function onRequest({env,request}){
@@ -33,7 +33,7 @@ export async function onRequest({env,request}){
  }
  if(request.method==='DELETE'&&action==='delete'){
   const row=await env.DB.prepare('SELECT * FROM ni_documents WHERE id=?').bind(url.searchParams.get('id')).first();if(!row)return error('Não encontrado',404);
-  await env.ANEXOS_R2.delete(row.r2_key);await env.DB.prepare('DELETE FROM ni_documents WHERE id=?').bind(row.id).run();return json({ok:true});
+  await trashAttachment(env,{kind:'documento',table:'ni_documents',row,by:u.username});return json({ok:true});
  }
  return error('Método não permitido',405);
  }catch(e){return error(e.message||'Falha no módulo documental',500)}

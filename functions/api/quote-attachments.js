@@ -1,4 +1,4 @@
-import {readDB,verifyToken,json} from './_shared.js';
+import {readDB,verifyToken,json,trashAttachment} from './_shared.js';
 const error=(error,status=400)=>json({error},status);
 const MIME=new Set(['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']);
 const safe=s=>String(s||'').trim().slice(0,240);
@@ -53,8 +53,7 @@ export async function onRequest(ctx){
   if(request.method==='DELETE'&&action==='delete'){
    const row=await env.DB.prepare('SELECT * FROM orcamento_anexos_r2 WHERE id=? AND orcamento_numero=?').bind(url.searchParams.get('id'),auth.numero).first();
    if(!row)return error('Anexo não encontrado.',404);
-   await env.ANEXOS_R2.delete(row.r2_key);
-   await env.DB.prepare('DELETE FROM orcamento_anexos_r2 WHERE id=? AND orcamento_numero=?').bind(row.id,auth.numero).run();
+   await trashAttachment(env,{kind:'orcamento',table:'orcamento_anexos_r2',row,by:auth.user.username});
    return json({ok:true});
   }
   return error('Método não permitido.',405);

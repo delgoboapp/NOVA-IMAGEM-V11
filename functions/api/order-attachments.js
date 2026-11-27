@@ -1,4 +1,4 @@
-import {readDB,verifyToken,json} from './_shared.js';
+import {readDB,verifyToken,json,trashAttachment} from './_shared.js';
 
 const MAX_DOC_SIZE = 500 * 1024;
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
@@ -64,8 +64,7 @@ export async function onRequest(context){
    const row=await env.DB.prepare('SELECT * FROM pedido_anexos_r2 WHERE id=? AND pedido_numero=?').bind(id,auth.numero).first();
    if(!row)return error('Anexo não encontrado.',404);
    // Delete object first: a DB failure retains a record that can be retried, rather than an orphan file.
-   await env.ANEXOS_R2.delete(row.r2_key);
-   await env.DB.prepare('DELETE FROM pedido_anexos_r2 WHERE id=? AND pedido_numero=?').bind(id,auth.numero).run();
+   await trashAttachment(env,{kind:'pedido',table:'pedido_anexos_r2',row,by:auth.user.username}); // V14.6: vai para a lixeira, não é apagado de vez
    return json({ok:true});
   }
   return error('Método não permitido.',405);

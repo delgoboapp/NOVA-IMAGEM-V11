@@ -1,0 +1,17 @@
+ERP NOVA IMAGEM • V14.7.0  (base: sua V14.6.0 de segurança, sem alterar nada dela)
+======================================================================
+1) PROTEÇÃO DE DADOS
+ - Corrigido: o servidor descartava "Orçamentos Atacado" (wholesaleQuotes) e rascunhos fiscais a cada gravação.
+ - Pontos de restauração automáticos (tabela app_state_history) + tela Gestão > Backup (baixar, restaurar, ponto manual).
+ - Trava contra gravação que apague/encolha muitos registros.
+ - Venda/estorno de Atacado agora respeita a versão do sistema (se houver conflito, nada é alterado).
+ - Anexos excluídos (pedido, orçamento, documentos) vão para uma lixeira no R2 (_lixeira/) e podem ser recuperados.
+2) ATACADO
+ - Pedidos acumulados por cliente: total, pago, saldo, entrega (PENDENTE/ENTREGUE) e financeiro (PAGO/SALDO).
+ - PDF no layout Nova Imagem: pedido, orçamento e extrato do cliente.
+ - Lançar pedido manual (sem mexer no estoque), pagamento agrupado e pagamento parcial por pedido.
+ - Orçamento de atacado: "Salvar como orçamento" (em Nova Venda), Editar, PDF e Converter em pedido.
+3) Conector Stratéchne (functions/api/stratec.js): INATIVO até existir o segredo STRATEC_KEY.
+ARQUIVOS NOVOS: v146-protecao.js, v146-atacado.js, functions/api/backups.js, functions/api/stratec.js
+ARQUIVOS ALTERADOS: index.html, functions/api/_shared.js, data.js, wholesale-sale.js, order-attachments.js, quote-attachments.js, company-documents.js
+Depois do deploy: Ctrl+F5.

@@ -47,5 +47,5 @@ if(ownProfile&&typeof ownProfile==='object'&&!Array.isArray(ownProfile)){
 incoming.customerFeedback=current.customerFeedback||[];incoming.inspirations=current.inspirations||[];incoming.blogPosts=current.blogPosts||[];incoming.candidates=current.candidates||[];incoming.jobs=current.jobs||[]}const previousAuditIds=new Set(previousAudit.map(x=>String(x.id)));
 const submittedNew=(incoming.auditLog||[]).filter(x=>x&&typeof x==='object'&&!previousAuditIds.has(String(x.id))).map(x=>({...x,by:user.username,at:new Date().toISOString()})).slice(0,50);
 incoming.auditLog=[...changes,...submittedNew,...previousAudit].slice(0,5000);
-const saved=await writeDB(context.env,incoming);for(const [u,h] of newCredentials)await setCredential(context.env,u,h);return json({ok:true,updatedAt:saved.updatedAt})}catch(e){return json({error:e?.message||'Não foi possível salvar os dados.'},400)}}
+const saved=await writeDB(context.env,incoming,{user:user.username});for(const [u,h] of newCredentials)await setCredential(context.env,u,h);return json({ok:true,updatedAt:saved.updatedAt})}catch(e){return json({error:e?.message||'Não foi possível salvar os dados.'},400)}}
 export function onRequest(){return json({error:'Método não permitido.'},405)}
