@@ -1,0 +1,29 @@
+ERP NOVA IMAGEM • V14.8.1  (base: V14.7.0)
+VELÚM DENTRO DO "+ PERSIANA" — marca REQUINTE
+===============================================
+O QUE MUDOU
+- Em + Persiana > marca REQUINTE > CONTINUAR agora abre o formulário passo a passo do VELÚM
+  (linha, tabela geral/promocional, coleção, cor, complemento, medidas, partes, comandos, motor).
+  O módulo antigo da Requinte (v1258) deixa de ser usado para a Requinte. AMORIM continua igual.
+- Regras Requinte (tabela de julho/2026): área mínima 1,20 m² e altura 1,00 m; tubo 50 mm +10%;
+  Comando PLUS; bandô (altura máx. 4,50 m; Stripe 4,00 m); Romana até 3,80 m e Easy Up; Cascade não em black-out;
+  Stripe largura mín. 0,80; Duplex/Triplex com 1 comando (suporte intermediário R$ 9,40) ou 1 comando por parte;
+  Caixa box (Pinpoint R$ 375/m² ou caixa + guias + base) sem divisão em partes; cortina em ângulo (bandô 45°).
+- PREÇO NI MANTIDO: 4x = custo da fábrica × (1 + 100%) • à vista = 4x × 0,95 • 18x = à vista ÷ 0,82.
+- Valores de custo vêm da tabela Requinte do VELÚM (501 itens). O cadastro "Estoque Persianas - Requinte"
+  NÃO alimenta mais o cálculo da Requinte (a Amorim continua usando o estoque dela).
+- No resumo do orçamento, cada persiana agora tem EDITAR, DUPLICAR e EXCLUIR.
+  (Editar vale para persianas feitas por esta versão; as antigas e as da Amorim têm Duplicar e Excluir.)
+- Custos da fábrica NÃO aparecem nas observações do item (só o preço final NI).
+
+ARQUIVOS NOVOS: velum-engine.js, velum-ni.js
+ARQUIVO ALTERADO: index.html (2 linhas de script antes de </body>)
+Depois do deploy: Ctrl+F5.
+
+V14.8.1 — ORÇAMENTO DETALHADO
+- Removido o título "ambiente — 18X" das persianas e produtos avulsos.
+- Cada ambiente (cortina, persiana ou produto avulso) mostra agora 18X / 4X / À VISTA.
+- O RESUMO GERAL no fim continua somando como antes.
+ARQUIVO ALTERADO tambem: v14312-detailed-quote.js (e index.html com versao ?v=14.8.1 nos scripts)
+- Persianas VELÚM mostram a COMPOSIÇÃO detalhada no ambiente (tecido m², caixa box, guias laterais, guia inferior, bandô/barra, tubo, comando, partes).
+  Persianas adicionadas antes desta versão não têm esse detalhe: abra em Editar e salve para gerar.

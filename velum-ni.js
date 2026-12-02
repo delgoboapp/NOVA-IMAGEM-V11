@@ -160,6 +160,19 @@
     const det = detLines(F, C, q);
     const notes = [].concat(publicNotes(C), det, F.obs ? ['OBS.: ' + F.obs] : [], [VALIDATION_TEXT]);
     const alerts = [].concat(C.warns || [], C.consult || []);
+    const f2 = x => String(x.toFixed(2)).replace('.', ','), wm = W / 100, hm = H / 100, tubeN = (C.notes || []).find(n => /^Tubo/i.test(n)), motN = (C.notes || []).filter(n => /^Motor/i.test(n) && !/R\$/.test(n));
+    const detail = [['Tecido ' + famName(F.type) + ' ' + colName(it.c) + ' – ' + corOf(F, it), f2(C.bill * q) + ' m² cobrados']];
+    if (F.fin === 'BOX' && F.type === 'ROLO') {
+      detail.push(['Caixa box (tampas) – cor ' + (F.boxColor || ''), q + ' un • ' + f2(wm * q) + ' m']);
+      detail.push(['Guias laterais (par)', (2 * q) + ' un (' + q + ' par' + (q > 1 ? 'es' : '') + ') • ' + f2(hm * q) + ' m']);
+      detail.push(['Guia inferior (base)', q + ' un • ' + f2(wm * q) + ' m']);
+    } else if (F.fin === 'BANDO') {
+      detail.push(['Bandô colorido – cor ' + (F.band || 'BRANCO') + (F.ang ? ' (corte 45° lado ' + String(F.angSide || 'DIREITO').toLowerCase() + ')' : ''), f2(wm * q) + ' ml']);
+    } else if (F.fin === 'BARRA') detail.push(['Barra niveladora', q + ' un • ' + f2(wm * q) + ' m']);
+    if (tubeN) detail.push(['Tubo', tubeN.replace(/^Tubo\s*/i, '')]);
+    if (parts > 1) detail.push([['', '', 'Duplex', 'Triplex', 'Quadriplex'][parts], parts + ' partes de ' + f2(pw) + ' cm' + (F.sup === true ? ' • 1 comando com ' + (parts - 1) + ' suporte(s) intermediário(s)' : ' • 1 comando por parte')]);
+    if (!F.motor) detail.push(['Comando (corrente)', sideTxt + (cmdH ? ' • altura ' + cmdH + ' cm' : '')]);
+    else { detail.push(['Motorização', 'Sim']); motN.forEach(n => detail.push(['Motor', n.replace(/^Motor:\s*/i, '')])); }
     const spec = clone(F); delete spec.qtde;
     return {
       id: editId || newId(), inventoryId: '', environment: String(F.amb || '').trim() || 'PERSIANA',
@@ -170,7 +183,7 @@
       commandHeight: cmdH, drive: F.motor ? 'MOTORIZADO' : 'MANUAL', notes, alerts, validationRequired: true, validationText: VALIDATION_TEXT,
       p18: P.p18, p4: P.p4, cash: P.cash, cost: C.cost, markup: NI_MARKUP,
       perM2P18: C.bill ? P.p18 / C.bill : 0, perM2P4: C.bill ? P.p4 / C.bill : 0, perM2Cash: C.bill ? P.cash / C.bill : 0,
-      sourceSku: it.k, velum: { spec, qty: q, key: it.k }
+      detail, sourceSku: it.k, velum: { spec, qty: q, key: it.k }
     };
   }
 
