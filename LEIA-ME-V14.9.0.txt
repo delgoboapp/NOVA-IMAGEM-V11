@@ -1,0 +1,18 @@
+NOVA IMAGEM V14.9.0 — ETAPA 1: TABELA AMORIM 2026 (v.04)
+
+SUBIR NO GITHUB (substituir/adicionar): index.html, velum-ni.js, velum-engine.js,
+v14312-detailed-quote.js, v1258-persianas.js, velum-amorim-catalog.js
+
+DEPOIS DE SUBIR:
+1) Estoque Persianas - AMORIM > botão "CARREGAR TABELA AMORIM 2026 (v.04)" (uma vez).
+   Substitui os itens da Amorim por: Rolô, Stillo (Premium), Romana e Vertical tecido.
+   (Fora: Painel, Teto, PH, Celular, Plissada, PVC, Wave, Atena, Lumière, Meliade, Illuminê etc.)
+2) Descontos por tipo (editáveis): Rolô 40, Stillo 15, Romana 30, Vertical tecido 15, Motores 15.
+   Markup por coleção: padrão 80%.
+3) Conta: tabela x (1 - desconto) x (1 + IPI) x (1 + markup).
+   Itens promocionais (Stillo Vernaccia 0274) não recebem desconto.
+   IPI: Pinpoint 10%, demais tecidos 0%.
+
+AINDA NÃO APLICADO (próximas etapas): regras de tubo/bandô/guias com os preços v.04,
+motores Amorim, Vertical com desenhos dos modelos (A-H) e bandô (B1-B4), mínimos cobrados.
+Atenção: acessórios do fluxo antigo (bandôs, guias) ainda usam os valores antigos.

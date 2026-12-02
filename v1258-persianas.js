@@ -185,7 +185,7 @@
       const sku=`RQ-${String(row.item).padStart(2,'0')}-${row.model==='ROMANA'?'RM':row.model==='ROLÔ SEM BANDÔ'?'RS':'RC'}-${String(REQUINTE_PROMO_2026.filter(x=>x.item===row.item&&x.model===row.model).findIndex(x=>x.color===row.color)+1).padStart(2,'0')}`;
       list.push({id:uid(),seedKey:key,sku,supplier:'REQUINTE',model:row.model,collection:row.collection,color:row.color,maxWidthM:row.maxWidthM,cost:row.cost,markup:100,active:true,stockMode:'ILIMITADO',qty:0,promoValidUntil:'2026-10-31',promoBase:'REDONDA'});keys.add(key);keys.add(key);
     }
-    for(const model of ['ROLÔ','ROMANA']) for(const row of currentCatalog(model)) for(const color of expandColorCodes(row.color)){
+    if(!(db.settings&&db.settings.amorim2026)) for(const model of ['ROLÔ','ROMANA']) for(const row of currentCatalog(model)) for(const color of expandColorCodes(row.color)){
       const key=`AM-${model}-${row.collection}-${color}-${row.max}`;
       if(keys.has(key))continue;
       const existing=list.find(x=>x.supplier==='AMORIM'&&x.model===model&&x.collection===row.collection&&x.color===color&&Number(x.maxWidthM)===Number(row.max));
@@ -241,8 +241,8 @@
       cash=p4*.95;p18=cash/.82;
       if(Number(item.maxWidthM)>0 && w>Number(item.maxWidthM)+1e-9)alerts.push(`LARGURA ACIMA DO LIMITE: ${fixed(w)} m. Máximo para este tecido: ${fixed(item.maxWidthM)} m. Não é permitido adicionar.`);
     } else {
-      const costAmorim=Number(item.cost??(Number(item.amorimPrice||item.amorim||0)*.7));
-      p4=billArea*costAmorim*2*((model==='ROLÔ'||model==='CAIXA BOX')?1.48:1);
+      const costAmorim=(window.VelumNI&&window.VelumNI.amCost)?window.VelumNI.amCost(item):Number(item.cost??(Number(item.amorimPrice||item.amorim||0)*.7));
+      p4=billArea*costAmorim*(1+((window.VelumNI&&window.VelumNI.amMarkup)?window.VelumNI.amMarkup(item):80)/100);
       if(model==='ROLÔ'||model==='CAIXA BOX'){
         const t=String(opts.tube||'32MM');const perc=t.startsWith('38MM')?.05:(t.startsWith('53MM')||t==='52MM')?.10:0;
         const fixedAdd=t==='38MM RED. PESO MOLA'?80:t==='53MM RED. PESO MOLA'?150:0;
@@ -322,7 +322,7 @@
     const rows=list.filter(x=>(!mf||x.model===mf)&&(!q||norm([x.sku,x.model,x.collection,x.color].join(' ')).includes(q)));
     const tb=document.getElementById('blindInventoryTable'); if(!tb) return;
     document.getElementById('blindInventorySummary').innerHTML=[['Itens cadastrados',list.length],['Disponíveis',availableInventory().length],['Modelos',uniq(list.map(x=>x.model)).join(' / ')],['Fornecedor',brand]].map(x=>`<div class="kpi"><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('');
-    tb.innerHTML=rows.map(x=>{ const p4=Number(x.cost||0)*(1+Number(x.markup??100)/100)*(x.supplier==='AMORIM'&&x.model==='ROLÔ'?1.48:1), cash=p4*(x.supplier==='REQUINTE'?.95:.92), p18=x.supplier==='REQUINTE'?cash/.82:p4*p18Factor(); return `<tr><td>${esc(x.sku)}</td><td>${esc(x.model)}</td><td>${esc(x.collection)}</td><td>${esc(x.color)}</td><td>${money(p4)}</td><td>${money(cash)}</td><td>${money(p18)}</td><td><span class="badge ${x.active===false?'warn':'ok'}">${x.active===false?'INATIVO':'ATIVO'}</span></td><td><button class="btn ghost" onclick="openBlindItemEditor('${esc(x.id)}')">Editar</button> <button class="btn danger" onclick="deleteBlindItem('${esc(x.id)}')">Excluir</button></td></tr>` }).join('') || '<tr><td colspan="9">Nenhum item.</td></tr>';
+    tb.innerHTML=rows.map(x=>{ const p4=(x.supplier==='AMORIM'&&window.VelumNI&&window.VelumNI.amCost)?window.VelumNI.amCost(x)*(1+window.VelumNI.amMarkup(x)/100):Number(x.cost||0)*(1+Number(x.markup??100)/100), cash=p4*(x.supplier==='REQUINTE'?.95:.92), p18=x.supplier==='REQUINTE'?cash/.82:p4*p18Factor(); return `<tr><td>${esc(x.sku)}</td><td>${esc(x.model)}</td><td>${esc(x.collection)}</td><td>${esc(x.color)}</td><td>${money(p4)}</td><td>${money(cash)}</td><td>${money(p18)}</td><td><span class="badge ${x.active===false?'warn':'ok'}">${x.active===false?'INATIVO':'ATIVO'}</span></td><td><button class="btn ghost" onclick="openBlindItemEditor('${esc(x.id)}')">Editar</button> <button class="btn danger" onclick="deleteBlindItem('${esc(x.id)}')">Excluir</button></td></tr>` }).join('') || '<tr><td colspan="9">Nenhum item.</td></tr>';
   }
   window.openBlindItemEditor=function(id){
     if(!isGestor())return alert('Somente gestor pode modificar estoque de persianas.');seedInventory(); const p=typeof id==='string'?itemById(id):id; if(id&&!p) return alert('Item não encontrado.');

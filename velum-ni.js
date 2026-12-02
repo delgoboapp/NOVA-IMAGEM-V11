@@ -43,7 +43,10 @@
   const codeCor = it => it && (it.r === 'CÓDIGO DA COR' || it.r === 'ÚNICA');
   const corOf = (sp, it) => codeCor(it) && sp.ccode ? String(sp.ccode).toUpperCase() : it.r;
   const descOf = (sp, it) => { const fam = famName(sp.type), c = String(it.c || ''); return (c.toUpperCase().startsWith(String(sp.type).toUpperCase()) ? c : fam + ' ' + c) + ' – ' + corOf(sp, it); };
+  const DESC_DEF = { ROLO: 20, STRIPE: 20, H: 18.67, V: 20 };   // descontos da Requinte (tabela normal; promocionais sem desconto)
+  const reqDisc = () => { try { return Object.assign({}, DESC_DEF, (db.settings && db.settings.blindDiscountsRequinte) || {}); } catch (_) { return Object.assign({}, DESC_DEF); } };
   function calcF() {
+    R.S().desc = reqDisc();
     fixSel(); const sp = Object.assign({}, F); sp.parts = F.fin === 'BOX' ? 1 : F.parts;
     const C = R.calc(sp), it = R.items().find(x => x.k === F.key);
     if (it && it.r === 'CÓDIGO DA COR' && !String(F.ccode || '').trim()) { C.errors.unshift('Informe a cor / código da cor.'); C.ok = false; }
@@ -244,6 +247,102 @@
     back() { closeModal(true); setTimeout(() => window.openBlindV1258 && openChooser(), 0); }
   };
   window.VelumNI = API;
+
+
+  /* ---------- descontos por tipo (Requinte e Amorim) • só gestor, dentro de Estoque Persianas ---------- */
+  const GRP_LABEL = { ROLO: 'Rolô / Romana / Cascade', STRIPE: 'Stripe', H: 'Persiana horizontal', V: 'Persiana vertical' };
+  const fmtP = v => String(Math.round(v * 100) / 100).replace('.', ',');
+  const inv = () => ((db.settings && db.settings.blindInventory) || []);
+  /* Descontos Amorim por grupo (padrão informado pelo gestor em 02/12/2026) */
+  const AM_GROUPS = [
+    ['ROLO', 'Rolô – coleções', 40], ['STILLO', 'Rolô Stillo (Premium)', 15], ['ROMANA', 'Romana – coleções', 30], ['PV_TECIDO', 'Vertical tecido', 15], ['MOTOR', 'Motores', 15]
+  ];
+  const amDisc = () => { const o = {}; AM_GROUPS.forEach(g => o[g[0]] = g[2]); return Object.assign(o, (db.settings && db.settings.blindDiscountsAmorim) || {}); };
+  function amGroupOf(x) {
+    const m = String(x.model || '').toUpperCase(), c = String(x.collection || '').toUpperCase();
+    if (/VERTICAL/.test(m)) return 'PV_TECIDO';
+    if (/ROMANA/.test(m)) return 'ROMANA';
+    if (/ROL/.test(m)) return (x.line === 'STILLO' || /STILLO|AVALON|SANTORINI|LEVANZO|CRETA|ISTAMBUL|ITACAR/.test(c)) ? 'STILLO' : 'ROLO';
+    return '';
+  }
+  function amStats() {
+    const st = {}; inv().filter(x => String(x.supplier).toUpperCase() === 'AMORIM' && Number(x.amorimPrice) > 0).forEach(x => {
+      const g = amGroupOf(x); if (!g) return; const r = st[g] = st[g] || { n: 0, sum: 0 }; r.n++; r.sum += 1 - Number(x.cost || 0) / Number(x.amorimPrice);
+    });
+    return st;
+  }
+  const amMkMap = () => Object.assign({}, (db.settings && db.settings.blindMarkupAmorim) || {});
+  const amCollections = () => { const o = {}; inv().filter(x => String(x.supplier).toUpperCase() === 'AMORIM').forEach(x => { const c = String(x.collection || '').toUpperCase(); const k = (x.model || '') + '|' + c; o[c] = o[c] || { n: 0, models: {} }; o[c].n++; o[c].models[x.model] = 1; }); return o; };
+  /* desconto SEMPRE antes do markup: custo = tabela Amorim × (1 − desc); preço = custo × (1 + markup) */
+  API.amCost = function (x) {
+    const t = Number(x.amorimPrice || x.amorim || 0);
+    if (t > 0) {
+      const g = amGroupOf(x); const d = (g && !x.promo) ? num(amDisc()[g]) : 0;
+      return t * (1 - d / 100) * (1 + num(x.ipi));
+    }
+    return Number(x.cost != null ? x.cost : 0);
+  };
+  /* Atualiza o estoque da Amorim com a tabela 2026 v.04 (Rolô, Stillo, Romana, Vertical tecido) */
+  API.amUpdate2026 = function () {
+    const cat = window.__AM2026; if (!cat) return alert('Catálogo da Amorim não carregado.');
+    const pref = { ROLO: 'AM-RL-', STILLO: 'AM-ST-', ROMANA: 'AM-RM-', VERTICAL: 'AM-VT-' }, seq = {};
+    const old = inv().filter(x => String(x.supplier).toUpperCase() === 'AMORIM');
+    if (!confirm('Substituir os ' + old.length + ' itens atuais da Amorim pela tabela 2026 v.04 (Rolô, Stillo, Romana e Vertical tecido)? Itens de outras linhas serão removidos.')) return;
+    const keep = inv().filter(x => String(x.supplier).toUpperCase() !== 'AMORIM'), out = [];
+    cat.forEach(r => r.colors.forEach(color => {
+      const k = r.line; seq[k] = (seq[k] || 0) + 1;
+      const it = { id: uid(), seedKey: 'AM26-' + k + '-' + r.collection + '-' + color + '-' + r.max, sku: pref[k] + String(seq[k]).padStart(5, '0'), supplier: 'AMORIM', model: r.model, line: k, collection: r.collection, color: color, maxWidthM: r.max, maxHeightCm: 0, amorimPrice: r.price, ipi: r.ipi, promo: !!r.promo, markup: 80, stockMode: 'ILIMITADO', qty: 0, active: true };
+      it.cost = API.amCost(it); out.push(it);
+    }));
+    db.settings.blindInventory = keep.concat(out); db.settings.amorim2026 = true;
+    try { queueSave(); } catch (_) { }
+    alert(out.length + ' itens da Amorim carregados (tabela 2026 v.04).'); try { setView('blindInventoryAmorim'); } catch (_) { }
+  };
+  API.amMarkup = function (x) { const m = amMkMap()[String(x.collection || '').toUpperCase()]; return m === undefined || m === '' ? 80 : num(m); };
+  function discCard(supplier) {
+    let rows = '', head = '', foot = '';
+    if (supplier === 'REQUINTE') {
+      const d = reqDisc();
+      head = '<p class="muted" style="margin:0 0 8px">Desconto sobre a <b>tabela normal</b> da Requinte, por tipo. Itens da tabela promocional não têm desconto. Vale nos novos cálculos do + Persiana. A tabela de preços da Requinte agora é a do VELÚM.</p>';
+      rows = Object.keys(GRP_LABEL).map(g => '<label class="field">' + GRP_LABEL[g] + ' (%)<input type="number" step="0.01" min="0" max="90" value="' + d[g] + '" onchange="VelumNI.discSet(\'' + g + '\',this.value)"></label>').join('');
+      return '<div class="card" id="vlDiscCard" style="margin-bottom:14px"><h3 style="margin:0 0 6px">Descontos por tipo • REQUINTE</h3>' + head + '<div class="grid three">' + rows + '</div></div>';
+    }
+    const d = amDisc(), st = amStats(), mk = amMkMap(), cols = amCollections();
+    rows = AM_GROUPS.map(g => {
+      const r = st[g[0]], q = r ? ' <span class="muted">(' + r.n + ' itens)</span>' : ' <span class="muted">(sem itens)</span>';
+      return '<label class="field">' + g[1] + q + '<input type="number" step="0.01" min="0" max="90" value="' + d[g[0]] + '" onchange="VelumNI.amSet(\'d\',\'' + g[0] + '\',this.value)"></label>';
+    }).join('');
+    const mrows = Object.keys(cols).sort().map(c => '<label class="field">' + esc2(c) + ' <span class="muted">(' + cols[c].n + ')</span><input type="number" step="0.01" min="0" value="' + (mk[c] === undefined ? 80 : mk[c]) + '" onchange="VelumNI.amSet(\'m\',\'' + c.replace(/'/g, "\\'") + '\',this.value)"></label>').join('');
+    return '<div class="card" id="vlDiscCard" style="margin-bottom:14px"><h3 style="margin:0 0 6px">Descontos e markup • AMORIM</h3>' +
+      '<p class="muted" style="margin:0 0 8px">O sistema aplica primeiro o <b>desconto</b> sobre a tabela Amorim e depois o <b>markup</b>: preço 4X/m² = tabela × (1 − desconto) × (1 + IPI) × (1 + markup). Salva ao alterar; vale na hora para as tabelas e orçamentos novos.</p>' +
+      '<h4 style="margin:8px 0">Desconto por tipo (%)</h4><div class="grid three">' + rows + '</div>' +
+      '<div style="margin-top:12px"><button class="btn ghost" type="button" onclick="VelumNI.amUpdate2026()">CARREGAR TABELA AMORIM 2026 (v.04)</button> <span class="muted">Rolô, Stillo, Romana e Vertical tecido. Substitui os itens atuais da Amorim.</span></div><details style="margin-top:12px"><summary style="cursor:pointer"><b>Markup por coleção (%)</b> — padrão 80%</summary><div class="grid three" style="margin-top:8px">' + mrows + '</div></details></div>';
+  }
+  const esc2 = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  API.discSet = function (g, v) {
+    db.settings = db.settings || {}; const cur = Object.assign({}, db.settings.blindDiscountsRequinte || {});
+    cur[g] = Math.max(0, Math.min(90, num(v))); db.settings.blindDiscountsRequinte = cur;
+    try { queueSave(); } catch (_) { }
+    alert('Desconto da Requinte (' + GRP_LABEL[g] + ') salvo: ' + fmtP(cur[g]) + '%');
+  };
+  API.amSet = function (kind, key, v) {
+    db.settings = db.settings || {};
+    const f = kind === 'd' ? 'blindDiscountsAmorim' : 'blindMarkupAmorim';
+    const o = db.settings[f] = Object.assign({}, db.settings[f] || {}); o[key] = Math.max(0, num(v));
+    try { queueSave(); } catch (_) { }
+    try { renderBlindInventory(); } catch (_) { }
+  };
+  const prevSetView = setView;
+  setView = function (id) {
+    prevSetView.apply(this, arguments);
+    if ((id === 'blindInventoryAmorim' || id === 'blindInventoryRequinte') && typeof isGestor === 'function' && isGestor()) {
+      try {
+        const v = document.getElementById('view-blindInventory'); if (!v) return;
+        const old = document.getElementById('vlDiscCard'); if (old) old.remove();
+        v.insertAdjacentHTML('afterbegin', discCard(id === 'blindInventoryRequinte' ? 'REQUINTE' : 'AMORIM'));
+      } catch (_) { }
+    }
+  };
 
   /* ---------- escolha da marca: REQUINTE vai para o VELÚM, AMORIM segue o fluxo antigo ---------- */
   const origOpen = window.openBlindV1258;
