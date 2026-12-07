@@ -1,0 +1,8 @@
+.site-config-cta{display:flex;align-items:center;justify-content:space-between;gap:26px;margin:0;padding:34px 8%;background:#fff;border-bottom:1px solid #e3ebe9}
+.site-config-cta small{letter-spacing:.28em;font-size:11px;font-weight:700;color:#0a7f79}
+.site-config-cta h2{font:400 28px Georgia,"Times New Roman",serif;margin:4px 0 4px;color:#073f43;letter-spacing:-.02em}
+.site-config-cta p{margin:0;color:#657779;font-size:15px}
+.site-config-cta .site-primary{display:inline-block;text-decoration:none;text-align:center;white-space:nowrap;box-shadow:0 8px 22px rgba(7,91,91,.25);animation:cfgPulse 2.6s ease-in-out infinite}
+@keyframes cfgPulse{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@media(max-width:700px){.site-config-cta{flex-direction:column;align-items:stretch;text-align:center;padding:30px 24px}.site-config-cta h2{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.site-config-cta .site-primary{animation:none}}

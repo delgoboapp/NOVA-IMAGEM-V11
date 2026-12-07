@@ -1,0 +1,29 @@
+ERP NOVA IMAGEM • V14.10.0  (base: V14.9.0)
+CONFIGURADOR ONLINE + MENU "COTAÇÕES ONLINE"
+=============================================
+O QUE É
+- Botão "CONFIGURE SUA CORTINA!" na página inicial (entre a apresentação e "Experiência que se transforma em ambientes").
+- Abre /configurador/ em 5 passos: 1) dados e ambiente, 2) fixação (teto ou parede), 3) tecido de acabamento + cor,
+  4) forro (só o tipo), 5) resumo -> SOLICITAR VALOR (abre o WhatsApp com tudo preenchido).
+- Ao FINALIZAR AMBIENTE a cotação é salva no sistema. O cliente pode adicionar outros ambientes antes de pedir o valor.
+- Menu novo no portal do gestor: "COTAÇÕES ONLINE" (abaixo de CONFIGURAÇÕES DO PERFIL): data, cliente, contato, ambiente,
+  largura, altura, fixação, tecido, cor, forro, observações; botões WhatsApp / marcar atendida / excluir (excluir: só gestor).
+- Os dados ficam numa tabela própria do D1 (online_quotes), criada sozinha. Não mexe no banco principal.
+- A foto da cortina muda conforme a cor escolhida (configurador/img/sala-<cor>.jpg).
+
+ARQUIVOS NOVOS
+  configurador/index.html, configurador.css, configurador.js, img/sala-*.jpg
+  functions/api/cotacoes.js
+  cotacoes-online.js
+  site-config-cta.css
+ARQUIVO ALTERADO
+  index.html (botão, 1 link de CSS, 1 script, 1 seção de tela e o redirecionamento do subdomínio)
+
+ONDE EDITAR (no início de configurador/configurador.js)
+  WHATS (número), TECIDOS (nomes, descrições, cores e foto de cada opção), FORROS, FIX (textos da fixação), limites de medida.
+
+SUBDOMÍNIO configurador.novaimagemcortinas.com.br
+  Cloudflare > Workers & Pages > projeto da Nova Imagem > Custom domains > Set up a custom domain >
+  digite configurador.novaimagemcortinas.com.br. Como o domínio já está no Cloudflare, o DNS é criado sozinho.
+  Quem abrir o subdomínio cai direto no configurador.
+Depois do deploy: Ctrl+F5.

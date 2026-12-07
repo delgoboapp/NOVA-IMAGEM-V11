@@ -1,0 +1,38 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configure sua cortina • Nova Imagem</title><meta name="description" content="Monte sua cortina sob medida: ambiente, tecido, cor e forro. Solicite o valor pelo WhatsApp.">
+<meta name="theme-color" content="#075b5b"><link rel="icon" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/configurador/configurador.css?v=1"></head><body>
+<header class="top"><a class="brand" href="https://www.novaimagemcortinas.com.br/"><img src="/icon-512.png" alt=""><span><b>NOVA IMAGEM</b><small>CORTINAS E PERSIANAS</small></span></a><a class="back" href="https://www.novaimagemcortinas.com.br/">← Voltar ao site</a></header>
+<main class="wrap">
+<div class="hd"><small>CONFIGURADOR</small><h1>Configure sua cortina</h1></div>
+<div class="prog"><div id="bar"></div></div><p id="stp" class="stp"></p>
+<div class="grid"><aside class="pv card"><div id="art"></div><p id="cap" class="cap"></p></aside>
+<section class="card fm" id="fm">
+
+<div class="step" data-s="1"><h2>1. Dados do cliente e ambiente</h2>
+<label>Seu nome<input id="nome" type="text" maxlength="80" autocomplete="name" placeholder="Nome completo"></label>
+<label>Telefone / WhatsApp<input id="tel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="(42) 99999-9999"></label>
+<label>Ambiente<input id="amb" type="text" maxlength="60" placeholder="Ex.: Sala de estar, Quarto do casal"></label>
+<div class="two"><label>Largura (cm)<input id="w" type="number" inputmode="decimal" min="30" max="1500" placeholder="ex: 300"></label><label>Altura (cm)<input id="h" type="number" inputmode="decimal" min="30" max="500" placeholder="ex: 250"></label></div>
+<p class="hint">Largura da área que a cortina vai cobrir e altura de onde será fixada até onde deve terminar.</p></div>
+
+<div class="step" data-s="2" hidden><h2>2. Onde será fixada?</h2>
+<div id="fix" class="opts"></div>
+<label class="obs">Observações (opcional)<textarea id="obs" maxlength="500" rows="3" placeholder="Ex.: janela com persiana, ar-condicionado próximo, prefiro cortina até o chão…"></textarea></label></div>
+
+<div class="step" data-s="3" hidden><h2>3. Escolha o tecido de acabamento</h2>
+<div id="tec" class="opts tec"></div>
+<div id="corbox" hidden><h3>Cor</h3><div id="cores" class="sw"></div></div>
+<p class="rec">✦ Recomendamos o franzimento <b>3:1</b> para o linho, já considerado no seu pedido.</p></div>
+
+<div class="step" data-s="4" hidden><h2>4. Escolha seu forro</h2><div id="for" class="opts tec"></div></div>
+
+<div class="step" data-s="5" hidden><h2>5. Resumo do ambiente</h2><div id="sum" class="sum"></div><div id="others"></div></div>
+
+<p id="err" class="err" role="alert"></p>
+<div class="nav"><button id="bk" class="bk" type="button" hidden>Voltar</button><button id="nx" class="nx" type="button">PROSSEGUIR</button></div>
+<div id="final" class="nav fin" hidden><button id="more" class="bk" type="button">+ Adicionar outro ambiente</button><button id="ask" class="go" type="button">SOLICITAR VALOR</button></div>
+<p id="finh" class="hint c" hidden>Seu pedido já foi enviado para a nossa equipe. Toque em "Solicitar valor" para falar conosco no WhatsApp.</p>
+</section></div></main>
+<footer class="ft">Nova Imagem Cortinas • Av. Bonifácio Vilela, 170 — Centro — Ponta Grossa/PR</footer>
+<script src="/configurador/configurador.js?v=1"></script></body></html>
