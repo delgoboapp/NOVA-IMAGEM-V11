@@ -1,0 +1,50 @@
+// Cotações online (configurador público). Tabela própria no D1: não mexe no banco principal (app_state).
+import {verifyToken,json} from './_shared.js';
+const s=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').trim().slice(0,n);
+async function ensure(env){
+  if(!env.DB)throw new Error('D1 binding DB não configurado.');
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_quotes (id TEXT PRIMARY KEY, grupo TEXT, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'NOVA', nome TEXT, telefone TEXT, ambiente TEXT, largura REAL, altura REAL, fixacao TEXT, tecido TEXT, cor TEXT, forro TEXT, obs TEXT, ip TEXT)`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_quotes_rate (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)`).run();
+}
+const TECIDOS={'sintetico':'Linho sintético','linho6':'Linho composto com 6% de linho natural','linho12':'Linho composto com 12% de linho natural'};
+const FIX={'teto':'Fixada no teto (drywall, gesso, laje ou cortineiro embutido)','parede':'Fixada na parede, com suportes e varão wave'};
+const FORROS={'leve':'Forro leve (bloqueio 50%)','gabardine':'Blackout Gabardine (bloqueio 70%)','blackout':'Blackout 100% microfibra'};
+// POST público: o cliente grava a cotação do ambiente. Limite: 30 envios/hora por IP.
+export async function onRequestPost(context){
+  try{
+    await ensure(context.env);
+    const b=await context.request.json();
+    const ip=context.request.headers.get('CF-Connecting-IP')||'unknown',now=Date.now();
+    const r=await context.env.DB.prepare('SELECT n,t FROM online_quotes_rate WHERE ip=?').bind(ip).first();
+    if(r&&now-r.t<3600000){if(r.n>=30)return json({error:'Muitos envios. Tente novamente mais tarde.'},429);await context.env.DB.prepare('UPDATE online_quotes_rate SET n=n+1 WHERE ip=?').bind(ip).run()}
+    else await context.env.DB.prepare('INSERT INTO online_quotes_rate(ip,n,t) VALUES(?,1,?) ON CONFLICT(ip) DO UPDATE SET n=1,t=excluded.t').bind(ip,now).run();
+    const nome=s(b.nome,80),tel=s(b.telefone,30).replace(/[^0-9()+\-\s]/g,''),amb=s(b.ambiente,60),L=Number(b.largura),A=Number(b.altura);
+    if(nome.length<2)return json({error:'Informe seu nome.'},422);
+    if(tel.replace(/\D/g,'').length<10)return json({error:'Informe um telefone com DDD.'},422);
+    if(!amb)return json({error:'Informe o ambiente.'},422);
+    if(!(L>=30&&L<=1500)||!(A>=30&&A<=500))return json({error:'Medidas inválidas.'},422);
+    if(!FIX[b.fixacao]||!TECIDOS[b.tecidoTipo]||!FORROS[b.forroTipo])return json({error:'Opções inválidas.'},422);
+    const cor=s(b.cor,30);if(!cor)return json({error:'Escolha a cor.'},422);
+    const id=crypto.randomUUID(),grupo=s(b.grupo,40)||id;
+    await context.env.DB.prepare('INSERT INTO online_quotes(id,grupo,created_at,status,nome,telefone,ambiente,largura,altura,fixacao,tecido,cor,forro,obs,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(id,grupo,new Date().toISOString(),'NOVA',nome,tel,amb,L,A,FIX[b.fixacao],TECIDOS[b.tecidoTipo],cor,FORROS[b.forroTipo],s(b.obs,500),ip).run();
+    return json({ok:true,id,grupo});
+  }catch(e){return json({error:e.message||'Não foi possível salvar.'},400)}
+}
+// GET/PATCH/DELETE: só usuários logados no sistema.
+export async function onRequestGet(context){
+  const u=await verifyToken(context.env,context.request);if(!u)return json({error:'Sessão inválida ou expirada.'},401);
+  try{await ensure(context.env);const {results}=await context.env.DB.prepare('SELECT id,grupo,created_at,status,nome,telefone,ambiente,largura,altura,fixacao,tecido,cor,forro,obs FROM online_quotes ORDER BY created_at DESC LIMIT 500').all();return json({items:results||[]})}
+  catch(e){return json({error:e.message},500)}
+}
+export async function onRequestPatch(context){
+  const u=await verifyToken(context.env,context.request);if(!u)return json({error:'Sessão inválida ou expirada.'},401);
+  try{await ensure(context.env);const b=await context.request.json();if(!['NOVA','ATENDIDA'].includes(b.status))return json({error:'Status inválido.'},422);await context.env.DB.prepare('UPDATE online_quotes SET status=? WHERE id=?').bind(b.status,s(b.id,60)).run();return json({ok:true})}
+  catch(e){return json({error:e.message},400)}
+}
+export async function onRequestDelete(context){
+  const u=await verifyToken(context.env,context.request);if(!u)return json({error:'Sessão inválida ou expirada.'},401);
+  if(u.role!=='gestor')return json({error:'Somente o gestor pode excluir.'},403);
+  try{await ensure(context.env);const b=await context.request.json();await context.env.DB.prepare('DELETE FROM online_quotes WHERE id=?').bind(s(b.id,60)).run();return json({ok:true})}
+  catch(e){return json({error:e.message},400)}
+}
