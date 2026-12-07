@@ -17,9 +17,57 @@
   const list=items.filter(x=>filter==='TODAS'||x.status===filter);
   const cnt=document.getElementById('coCount');if(cnt)cnt.textContent=novas?novas+' nova'+(novas>1?'s':'')+' • '+items.length+' no total':items.length+' no total';
   if(!list.length){box.innerHTML='<p class="muted" style="padding:14px">Nenhuma cotação'+(filter==='TODAS'?' recebida ainda.':' neste filtro.')+'</p>';return}
-  box.innerHTML='<div class="table-wrap" style="overflow:auto"><table><thead><tr><th>Data</th><th>Cliente</th><th>Contato</th><th>Ambiente</th><th>Largura</th><th>Altura</th><th>Fixação</th><th>Tecido</th><th>Cor</th><th>Forro</th><th>Obs.</th><th>Situação</th><th></th></tr></thead><tbody>'+list.map(x=>'<tr style="'+(x.status==='NOVA'?'background:#f2faf8':'')+'"><td>'+esc(fmtDate(x.created_at))+'</td><td><b>'+esc(x.nome)+'</b></td><td>'+esc(x.telefone)+'</td><td>'+esc(x.ambiente)+'</td><td>'+n(x.largura)+' cm</td><td>'+n(x.altura)+' cm</td><td>'+esc(x.fixacao)+'</td><td>'+esc(x.tecido)+'</td><td>'+esc(x.cor)+'</td><td>'+esc(x.forro)+'</td><td>'+esc(x.obs||'')+'</td><td><span class="badge '+(x.status==='NOVA'?'warn':'ok')+'">'+(x.status==='NOVA'?'Nova':'Atendida')+'</span></td><td style="white-space:nowrap"><a class="btn secondary" target="_blank" rel="noopener" href="'+wa(x.telefone,x.nome,x.ambiente)+'">WhatsApp</a> <button class="btn secondary" data-co-st="'+esc(x.id)+'" data-to="'+(x.status==='NOVA'?'ATENDIDA':'NOVA')+'">'+(x.status==='NOVA'?'Marcar atendida':'Reabrir')+'</button>'+(typeof isGestor==='function'&&isGestor()?' <button class="btn secondary" data-co-del="'+esc(x.id)+'">Excluir</button>':'')+'</td></tr>').join('')+'</tbody></table></div>';
+  box.innerHTML='<div class="table-wrap" style="overflow:auto"><table><thead><tr><th>Data</th><th>Cliente</th><th>Contato</th><th>Ambiente</th><th>Largura</th><th>Altura</th><th>Fixação</th><th>Tecido</th><th>Cor</th><th>Forro</th><th>Obs.</th><th>Situação</th><th></th></tr></thead><tbody>'+list.map(x=>'<tr style="'+(x.status==='NOVA'?'background:#f2faf8':'')+'"><td>'+esc(fmtDate(x.created_at))+'</td><td><b>'+esc(x.nome)+'</b></td><td>'+esc(x.telefone)+'</td><td>'+esc(x.ambiente)+'</td><td>'+n(x.largura)+' cm</td><td>'+n(x.altura)+' cm</td><td>'+esc(x.fixacao)+'</td><td>'+esc(x.tecido)+'</td><td>'+esc(x.cor)+'</td><td>'+esc(x.forro)+'</td><td>'+esc(x.obs||'')+'</td><td><span class="badge '+(x.status==='NOVA'?'warn':'ok')+'">'+(x.status==='NOVA'?'Nova':'Atendida')+'</span></td><td style="white-space:nowrap"><button class="btn primary" data-co-q="'+esc(x.id)+'">TRANSFORMAR EM ORÇAMENTO</button> <a class="btn secondary" target="_blank" rel="noopener" href="'+wa(x.telefone,x.nome,x.ambiente)+'">WhatsApp</a> <button class="btn secondary" data-co-st="'+esc(x.id)+'" data-to="'+(x.status==='NOVA'?'ATENDIDA':'NOVA')+'">'+(x.status==='NOVA'?'Marcar atendida':'Reabrir')+'</button>'+(typeof isGestor==='function'&&isGestor()?' <button class="btn secondary" data-co-del="'+esc(x.id)+'">Excluir</button>':'')+'</td></tr>').join('')+'</tbody></table></div>';
+  box.querySelectorAll('[data-co-q]').forEach(b=>b.onclick=()=>{const it=items.find(x=>x.id===b.dataset.coQ);if(it)toQuote(it)});
   box.querySelectorAll('[data-co-st]').forEach(b=>b.onclick=async()=>{try{await api('cotacoes',{method:'PATCH',body:JSON.stringify({id:b.dataset.coSt,status:b.dataset.to})});const it=items.find(x=>x.id===b.dataset.coSt);if(it)it.status=b.dataset.to;draw()}catch(e){alert(e.message)}});
   box.querySelectorAll('[data-co-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Excluir esta cotação online?'))return;try{await api('cotacoes',{method:'DELETE',body:JSON.stringify({id:b.dataset.coDel})});items=items.filter(x=>x.id!==b.dataset.coDel);draw()}catch(e){alert(e.message)}});
+ }
+
+ // ---- TRANSFORMAR EM ORÇAMENTO: abre Novo Orçamento já com cliente e o ambiente preenchidos ----
+ const nz=v=>(typeof norm==='function'?norm(v):String(v||'').toUpperCase());
+ function pickOption(sel,test){if(!sel)return null;const o=[...sel.options].find(x=>test(nz(x.value)+' '+nz(x.textContent)));if(o){sel.value=o.value;return o.value}return null}
+ function toQuote(it){
+  if(typeof hasPermission==='function'&&!hasPermission('quote'))return alert('Seu usuário não possui permissão para criar orçamentos.');
+  const notes=[],miss=[];
+  const sameClient=draft&&nz(draft.client)===nz(it.nome)&&(draft.environments||[]).length>=0&&draft.client;
+  if(!sameClient){
+   const busy=draft&&(draft.client||(draft.environments||[]).length||(draft.blinds||[]).length||(draft.looseProducts||[]).length);
+   if(busy&&!confirm('Já existe um orçamento em andamento. Substituir por um novo orçamento de '+it.nome+'?'))return;
+   const u=currentUsername();
+   draft={numero:null,client:it.nome,date:today(),address:'',street:'',number:'',complement:'',neighborhood:'',cep:'',document:'',contact:it.telefone,seller:sellerName(currentUser?.username),sellerUser:u,partnerMarkupPercent:partnerMarkupPercent(u),travel:0,discountPercent:0,discountMode:'percent',discountAmount:0,discountReason:'',environments:[],blinds:[],looseProducts:[]};
+  }
+  setView('quote');
+  try{renderQuote()}catch(_){}
+  try{if(typeof clearEnv==='function')clearEnv()}catch(_){}
+  const set=(id,v)=>{const e=$(id);if(e)e.value=String(v)};
+  try{
+   set('eName',it.ambiente);set('eWidth',it.largura);set('eHeight',it.altura);
+   // tecido de acabamento
+   const t=nz(it.tecido),kind=t.includes('12%')?'12':t.includes('6%')?'6':'SINT';
+   const f=pickOption($('eFinish'),x=>x.includes('LINHO')&&(kind==='SINT'?x.includes('SINT'):(x.includes(kind+'%')||x.includes(kind+' %')||new RegExp('(^|\\D)'+kind+'(\\D|$)').test(x))));
+   if(f){try{refreshFinishColors()}catch(_){}const c=nz(it.cor);if(!pickOption($('eFinishColor'),x=>x.includes(c)))miss.push('cor do tecido ('+it.cor+')')}else miss.push('tecido ('+it.tecido+')');
+   set('eFinishPleat','WAVE');set('eFinishGather','3.0');
+   // forro
+   const fo=nz(it.forro);const tipo=fo.includes('GABARDINE')?'GABARDINE':fo.includes('100%')?'BLACKOUT':'LEVE';
+   const l=pickOption($('eLining'),x=>tipo==='GABARDINE'?x.includes('GABARD'):tipo==='BLACKOUT'?(x.includes('BLACK')&&!x.includes('GABARD')):x.includes('FORRO LEVE'));
+   if(l){try{refreshLiningColors()}catch(_){}}else miss.push('forro ('+it.forro+')');
+   set('eLiningPleat','WAVE');set('eLiningGather',tipo==='BLACKOUT'?'1.5':'2.0');
+   miss.push('cor do forro (o cliente não escolhe)');
+   // fixação
+   const teto=nz(it.fixacao).includes('TETO');
+   if(!pickOption($('eFixation'),x=>teto?x.includes('TRILHO SU'):x.includes('VAR')&&x.includes('WAVE')&&!x.includes('CORDA')))miss.push('fixação');
+   try{refreshFixColors()}catch(_){}
+   try{applyPleatGatherRules()}catch(_){}
+   try{updatePreview()}catch(_){}
+  }catch(e){miss.push('preenchimento automático parcial ('+e.message+')')}
+  note(it,miss);
+ }
+ function note(it,miss){
+  document.getElementById('coImportNote')?.remove();
+  const d=document.createElement('div');d.id='coImportNote';d.className='card no-print';d.style.cssText='margin:12px 0;border-left:4px solid #0a7f79;background:#f2faf8';
+  d.innerHTML='<b>Cotação online de '+esc(it.nome)+' ('+esc(it.telefone)+') — '+esc(it.ambiente)+'</b><br>Medidas, fixação, tecido, cor e forro foram preenchidos. Confira e clique em adicionar ambiente.<br><span class="muted">Fixação: '+esc(it.fixacao)+' • Franzimento do linho 3:1 (recomendado) • Forro: '+esc(it.forro)+(it.obs?'<br>Observação do cliente: '+esc(it.obs):'')+'</span>'+(miss.length?'<br><b>Escolha manualmente:</b> '+miss.map(esc).join('; '):'')+' <button type="button" class="btn secondary" id="coNoteOk" style="float:right">OK</button>';
+  const host=document.getElementById('view-quote');if(!host)return;const top=host.querySelector('.topbar');top?top.after(d):host.prepend(d);
+  document.getElementById('coNoteOk').onclick=()=>d.remove();
  }
  function view(){
   const div=document.getElementById('view-'+ID);if(!div)return;
