@@ -77,6 +77,41 @@
   document.getElementById('coReload').onclick=load;
   load();
  }
+
+ // ---- ALERTA NA TELA INICIAL: "NOVA COTAÇÃO ONLINE!" (linha azul clarinha, FECHAR / VER COTAÇÃO) ----
+ const DK='niCotOnlineDismissed';
+ const dismissed=()=>{try{return JSON.parse(localStorage.getItem(DK)||'{}')}catch(_){return {}}};
+ const dismiss=k=>{const d=dismissed();d[k]=1;try{localStorage.setItem(DK,JSON.stringify(d))}catch(_){}};
+ let alertBusy=false;
+ async function homeAlerts(){
+  const target=document.getElementById('ni143Alerts');if(!target||alertBusy)return;
+  if(typeof currentUser==='undefined'||!currentUser)return;
+  alertBusy=true;
+  try{
+   const j=await api('cotacoes');items=j.items||[];
+   const t=document.getElementById('ni143Alerts');if(!t)return;
+   t.querySelectorAll('[data-co-alert]').forEach(x=>x.remove());
+   const gr={};items.filter(x=>x.status==='NOVA').forEach(x=>{(gr[x.grupo||x.id]=gr[x.grupo||x.id]||[]).push(x)});
+   const dm=dismissed(),rows=[];
+   Object.keys(gr).forEach(g=>{const l=gr[g],key=g+':'+l.length;if(dm[key])return;rows.push({key,l})});
+   if(!rows.length)return;
+   const empty=[...t.children].find(c=>!c.dataset.coAlert&&/^Tudo em ordem/.test(c.textContent||''));if(empty)empty.remove();
+   rows.reverse().forEach(({key,l})=>{
+    const row=document.createElement('div');row.className='ni-alert';row.dataset.coAlert='1';row.style.cssText='background:#e8f3fd;border:1px solid #b6d6f2';
+    const info=document.createElement('div');info.className='ni-alert-info';
+    const st=document.createElement('strong');st.textContent='NOVA COTAÇÃO ONLINE!';
+    const ds=document.createElement('span');ds.textContent=l[0].nome+' • '+l[0].telefone+' • '+l.map(x=>x.ambiente).join(', ')+(l.length>1?' ('+l.length+' ambientes)':'');
+    info.append(st,ds);
+    const ac=document.createElement('div');ac.className='ni-alert-actions';
+    const c=document.createElement('button');c.type='button';c.className='btn secondary';c.textContent='FECHAR';c.onclick=()=>{dismiss(key);row.remove();if(!t.children.length)t.textContent='Tudo em ordem por enquanto. Nenhum alerta pendente.'};
+    const v=document.createElement('button');v.type='button';v.className='btn primary';v.textContent='VER COTAÇÃO';v.onclick=()=>{dismiss(key);setView(ID)};
+    ac.append(c,v);row.append(info,ac);t.prepend(row);
+   });
+  }catch(_){}finally{alertBusy=false}
+ }
+ const renderHomeOrig=renderHome;
+ renderHome=function(){renderHomeOrig();homeAlerts()};
+ setInterval(()=>{const t=document.getElementById('ni143Alerts');if(t&&t.offsetParent!==null&&!document.hidden)homeAlerts()},60000);
  const navOrig=renderNav;
  renderNav=function(){navOrig();const nav=document.getElementById('nav');if(!nav||nav.querySelector('#niCotOnlineNav'))return;const b=document.createElement('button');b.id='niCotOnlineNav';b.type='button';b.className='nav-group-title';b.textContent='🛒 COTAÇÕES ONLINE';b.onclick=()=>setView(ID);nav.appendChild(b)};
  const setViewOrig=setView;
