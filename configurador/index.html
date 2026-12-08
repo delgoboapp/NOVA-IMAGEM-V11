@@ -1,38 +1,113 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Configure sua cortina • Nova Imagem</title><meta name="description" content="Monte sua cortina sob medida: ambiente, tecido, cor e forro. Solicite o valor pelo WhatsApp.">
-<meta name="theme-color" content="#075b5b"><link rel="icon" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/configurador/configurador.css?v=1"></head><body>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Configure sua cortina • Nova Imagem</title><meta name="description" content="Monte sua cortina wave sob medida: veja como medir, escolha fixação, cor do linho e forro, e solicite o valor pelo WhatsApp.">
+<meta name="theme-color" content="#2f5d4e"><link rel="icon" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/configurador/configurador.css?v=5"></head><body>
 <header class="top"><a class="brand" href="https://www.novaimagemcortinas.com.br/"><img src="/icon-512.png" alt=""><span><b>NOVA IMAGEM</b><small>CORTINAS E PERSIANAS</small></span></a><a class="back" href="https://www.novaimagemcortinas.com.br/">← Voltar ao site</a></header>
+
 <main class="wrap">
-<div class="hd"><small>CONFIGURADOR</small><h1>Configure sua cortina</h1></div>
-<div class="prog"><div id="bar"></div></div><p id="stp" class="stp"></p>
-<div class="grid"><aside class="pv card"><div id="art"></div><p id="cap" class="cap"></p></aside>
-<section class="card fm" id="fm">
+  <h1>Configure sua cortina wave</h1>
+  <div class="prog"><div id="bar"></div></div><p id="stp" class="stp"></p>
 
-<div class="step" data-s="1"><h2>1. Dados do cliente e ambiente</h2>
-<label>Seu nome<input id="nome" type="text" maxlength="80" autocomplete="name" placeholder="Nome completo"></label>
-<label>Telefone / WhatsApp<input id="tel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="(42) 99999-9999"></label>
-<label>Ambiente<input id="amb" type="text" maxlength="60" placeholder="Ex.: Sala de estar, Quarto do casal"></label>
-<div class="two"><label>Largura (cm)<input id="w" type="number" inputmode="decimal" min="30" max="1500" placeholder="ex: 300"></label><label>Altura (cm)<input id="h" type="number" inputmode="decimal" min="30" max="500" placeholder="ex: 250"></label></div>
-<p class="hint">Largura da área que a cortina vai cobrir e altura de onde será fixada até onde deve terminar.</p></div>
+  <!-- ===== TELA 1: como medir + medidas ===== -->
+  <section id="tela1" class="grid">
+    <figure class="guide card">
+      <div class="gtabs" id="gtabs">
+        <button type="button" data-g="0">1a • Parede toda</button><button type="button" data-g="1">1b • Sobre a janela</button><button type="button" data-g="2">2 • Altura</button><button type="button" data-g="3">3 • Preencha</button>
+      </div>
+      <div class="gstage">
+<svg class="gs" data-g="0" viewBox="0 0 600 450" role="img" aria-label="Largura: meça de uma parede à outra">
+  <use href="#room"/>
+  <rect x="220" y="120" width="160" height="200" class="win"/>
+  <g class="fade" style="--d:.1s"><rect x="36" y="200" width="8" height="100" class="hit"/><rect x="556" y="200" width="8" height="100" class="hit"/></g>
+  <line x1="48" y1="250" x2="552" y2="250" class="tape draw" pathLength="100" style="--d:.5s;--t:1.6s"/>
+  <g class="tapebox" style="--d:.5s;--t:1.6s"><rect x="30" y="232" width="34" height="36" rx="6" fill="#e0a526" stroke="#9c6f10" stroke-width="2"/><circle cx="47" cy="250" r="7" fill="#9c6f10"/></g>
+  <g class="fade" style="--d:2.1s"><polygon points="44,250 62,240 62,260" class="ah"/><polygon points="556,250 538,240 538,260" class="ah"/></g>
+  <g class="fade pop" style="--d:2.4s"><rect x="160" y="268" width="280" height="40" rx="20" class="pill"/><text x="300" y="294" class="pt">Largura = parede a parede</text></g>
+</svg>
+<svg class="gs" data-g="1" viewBox="0 0 600 450" role="img" aria-label="Largura: medida da janela mais 50 cm de cada lado">
+  <use href="#room"/>
+  <rect x="220" y="120" width="160" height="200" class="win hi"/>
+  <line x1="224" y1="345" x2="376" y2="345" class="ln draw" pathLength="100" style="--d:.3s;--t:.9s"/>
+  <g class="fade" style="--d:1.1s"><polygon points="222,345 236,337 236,353" class="ahb"/><polygon points="378,345 364,337 364,353" class="ahb"/><text x="300" y="375" class="lb">medida da janela</text></g>
+  <line x1="218" y1="222" x2="164" y2="222" class="ext draw" pathLength="100" style="--d:1.7s;--t:.7s"/>
+  <line x1="382" y1="222" x2="436" y2="222" class="ext draw" pathLength="100" style="--d:1.7s;--t:.7s"/>
+  <g class="fade" style="--d:2.3s"><polygon points="160,222 174,214 174,230" class="aho"/><polygon points="440,222 426,214 426,230" class="aho"/><text x="150" y="208" class="lbo">+50 cm</text><text x="450" y="208" class="lbo">+50 cm</text></g>
+  <g class="fade" style="--d:2.9s"><line x1="160" y1="80" x2="160" y2="360" class="guide-l"/><line x1="440" y1="80" x2="440" y2="360" class="guide-l"/></g>
+  <line x1="164" y1="88" x2="436" y2="88" class="tot draw" pathLength="100" style="--d:3.2s;--t:1s"/>
+  <g class="fade pop" style="--d:4.1s"><polygon points="160,88 174,80 174,96" class="ahg"/><polygon points="440,88 426,80 426,96" class="ahg"/><rect x="200" y="58" width="200" height="22" rx="11" class="pill"/><text x="300" y="74" class="pt s">Largura da cortina</text></g>
+</svg>
+<svg class="gs" data-g="2" viewBox="0 0 600 450" role="img" aria-label="Altura: meça em três pontos e use a menor medida">
+  <use href="#room2"/>
+  <rect x="220" y="120" width="160" height="200" class="win"/>
+  <line x1="120" y1="44" x2="120" y2="410" class="vt draw" pathLength="100" style="--d:.3s;--t:1s"/>
+  <g class="fade" style="--d:1.2s"><polygon points="120,42 112,56 128,56" class="ahb"/><polygon points="120,412 112,398 128,398" class="ahb"/><rect x="62" y="210" width="58" height="26" rx="6" class="tag"/><text x="91" y="228" class="tt">252 cm</text></g>
+  <line x1="300" y1="44" x2="300" y2="405" class="vt draw" pathLength="100" style="--d:1.4s;--t:1s"/>
+  <g class="fade" style="--d:2.3s"><polygon points="300,42 292,56 308,56" class="ahb"/><polygon points="300,407 292,393 308,393" class="ahb"/><rect x="242" y="340" width="58" height="26" rx="6" class="tag"/><text x="271" y="358" class="tt">250 cm</text></g>
+  <line x1="480" y1="44" x2="480" y2="399" class="vt draw" pathLength="100" style="--d:2.5s;--t:1s"/>
+  <g class="fade" style="--d:3.4s"><polygon points="480,42 472,56 488,56" class="ahb"/><polygon points="480,401 472,387 488,387" class="ahb"/><rect x="484" y="210" width="58" height="26" rx="6" class="tag"/><text x="513" y="228" class="tt">248 cm</text></g>
+  <g class="fade pop" style="--d:4s"><circle cx="513" cy="223" r="40" class="ring"/><rect x="420" y="262" width="160" height="34" rx="17" class="pill g"/><text x="500" y="284" class="pt s">✓ Use a MENOR</text></g>
+  <g class="fade" style="--d:4.6s"><rect x="110" y="18" width="380" height="0" /><text x="300" y="436" class="note-t">Não desconte nenhum cm: queremos a altura exata da parede</text></g>
+</svg>
+<svg class="gs" data-g="3" viewBox="0 0 600 450" role="img" aria-label="Preencha as medidas no configurador">
+  <rect width="600" height="450" fill="#efebe4"/>
+  <rect x="150" y="70" width="300" height="310" rx="22" fill="#fff" stroke="#ddd6cb" stroke-width="2"/>
+  <text x="300" y="118" class="pt dk">Suas medidas</text>
+  <text x="180" y="160" class="fl">Largura (cm)</text><rect x="180" y="168" width="240" height="44" rx="8" class="fld"/>
+  <text x="196" y="197" class="ty fade" style="--d:.6s">300</text>
+  <text x="180" y="244" class="fl">Altura (cm)</text><rect x="180" y="252" width="240" height="44" rx="8" class="fld"/>
+  <text x="196" y="281" class="ty fade" style="--d:1.4s">248</text>
+  <g class="fade pop" style="--d:2.1s"><rect x="180" y="318" width="240" height="42" rx="10" fill="#2f5d4e"/><text x="300" y="344" class="pt w">PROSSEGUIR ✓</text></g>
+  <g class="hand" style="--d:2.6s"><circle cx="0" cy="0" r="14" fill="rgba(47,93,78,.25)"/><circle cx="0" cy="0" r="6" fill="#2f5d4e"/></g>
+</svg>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <g id="room"><rect width="600" height="450" fill="#efebe4"/><polygon points="0,0 40,40 40,410 0,450" fill="#ddd6cb"/><polygon points="600,0 560,40 560,410 600,450" fill="#ddd6cb"/><polygon points="0,0 600,0 560,40 40,40" fill="#f6f4f0"/><polygon points="40,410 560,410 600,450 0,450" fill="#d6cfc3"/><line x1="40" y1="40" x2="560" y2="40" stroke="#cfc8bc" stroke-width="2"/></g>
+  <g id="room2"><rect width="600" height="450" fill="#efebe4"/><polygon points="0,0 40,40 40,412 0,450" fill="#ddd6cb"/><polygon points="600,0 560,40 560,398 600,450" fill="#ddd6cb"/><polygon points="0,0 600,0 560,40 40,40" fill="#f6f4f0"/><path d="M40,412 C150,410 220,404 300,406 S450,396 560,398 L600,450 L0,450 Z" fill="#d6cfc3"/><line x1="40" y1="40" x2="560" y2="40" stroke="#cfc8bc" stroke-width="2"/></g>
+</defs></svg>
+      </div>
+      <figcaption id="gcap" class="gcap"></figcaption>
+    </figure>
 
-<div class="step" data-s="2" hidden><h2>2. Onde será fixada?</h2>
-<div id="fix" class="opts"></div>
-<label class="obs">Observações (opcional)<textarea id="obs" maxlength="500" rows="3" placeholder="Ex.: janela com persiana, ar-condicionado próximo, prefiro cortina até o chão…"></textarea></label></div>
+    <div class="card form">
+      <h2>Seus dados e medidas</h2>
+      <label>Seu nome<input id="nome" type="text" maxlength="80" autocomplete="name" placeholder="Nome completo"></label>
+      <label>Telefone / WhatsApp<input id="tel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="(42) 99999-9999"></label>
+      <label>Ambiente<input id="amb" type="text" maxlength="60" placeholder="Ex.: Sala de estar, Quarto do casal"></label>
+      <div class="two"><label>Largura (cm)<input id="w" type="number" inputmode="decimal" min="30" max="1500" placeholder="ex: 300"></label><label>Altura (cm)<input id="h" type="number" inputmode="decimal" min="30" max="500" placeholder="ex: 248"></label></div>
+      <p class="hint">Não sabe como medir? Siga o passo a passo animado do guia.</p>
+      <div id="lista" class="lista" hidden></div>
+      <p id="err1" class="err" role="alert"></p>
+      <button id="nx" class="go" type="button">PROSSEGUIR</button>
+    </div>
+  </section>
 
-<div class="step" data-s="3" hidden><h2>3. Escolha o tecido de acabamento</h2>
-<div id="tec" class="opts tec"></div>
-<div id="corbox" hidden><h3>Cor</h3><div id="cores" class="sw"></div></div>
-<p class="rec">✦ Recomendamos o franzimento <b>3:1</b> para o linho, já considerado no seu pedido.</p></div>
+  <!-- ===== TELA 2: configurador com prévia ===== -->
+  <section id="tela2" class="grid" hidden>
+    <figure class="scene card"><canvas id="cv" width="1200" height="900" role="img" aria-label="Prévia da cortina wave"></canvas>
+      <figcaption><b id="capT"></b><span id="capS"></span></figcaption></figure>
 
-<div class="step" data-s="4" hidden><h2>4. Escolha seu forro</h2><div id="for" class="opts tec"></div></div>
-
-<div class="step" data-s="5" hidden><h2>5. Resumo do ambiente</h2><div id="sum" class="sum"></div><div id="others"></div></div>
-
-<p id="err" class="err" role="alert"></p>
-<div class="nav"><button id="bk" class="bk" type="button" hidden>Voltar</button><button id="nx" class="nx" type="button">PROSSEGUIR</button></div>
-<div id="final" class="nav fin" hidden><button id="more" class="bk" type="button">+ Adicionar outro ambiente</button><button id="ask" class="go" type="button">SOLICITAR VALOR</button></div>
-<p id="finh" class="hint c" hidden>Seu pedido já foi enviado para a nossa equipe. Toque em "Solicitar valor" para falar conosco no WhatsApp.</p>
-</section></div></main>
+    <div class="side">
+      <div class="card ctrl">
+        <div class="grp"><span class="lbl">Onde será fixada?</span><div class="fixc" id="fix">
+          <button type="button" data-f="teto"><img src="/configurador/img/fixacao-teto.jpg" alt="Cortina wave com trilho suíço fixado no teto" onerror="this.remove()"><span><b>No teto</b><small>Trilho suíço (gesso, drywall, laje ou cortineiro embutido)</small></span></button>
+          <button type="button" data-f="parede"><img src="/configurador/img/fixacao-parede.jpg" alt="Cortina wave com varão e suportes na parede" onerror="this.remove()"><span><b>Na parede</b><small>Varão wave com suportes</small></span></button>
+        </div></div>
+        <div class="grp"><span class="lbl">Cor do linho: <span class="cname" id="cname"></span></span><div class="sw" id="sw"></div></div>
+        <div class="grp"><span class="lbl">Forro <small>(% de luz bloqueada)</small></span><div class="seg" id="forro"></div></div>
+        <div class="grp"><label class="lbl" for="ab">Ver aberta: <span id="abv"></span> <small>(só para a prévia)</small></label><input type="range" id="ab" min="0" max="100" value="30"></div>
+      </div>
+      <div class="card form">
+        <div id="resumo" class="lista"></div>
+        <label><span>Observações <small>(opcional)</small></span><textarea id="obs" maxlength="500" rows="2" placeholder="Ex.: ar-condicionado próximo, quero até o chão…"></textarea></label>
+        <p id="err2" class="err" role="alert"></p>
+        <button id="ask" class="go" type="button">SOLICITAR VALOR PELO WHATSAPP</button>
+        <button id="more" class="sec" type="button">+ Salvar e adicionar outro ambiente</button>
+        <button id="bk" class="lnk" type="button">← Voltar e corrigir medidas</button>
+      </div>
+    </div>
+  </section>
+  <p class="note">Prévia ilustrativa: cores e proporções podem variar conforme a tela. Prega wave em linho, confeccionada sob medida.</p>
+</main>
 <footer class="ft">Nova Imagem Cortinas • Av. Bonifácio Vilela, 170 — Centro — Ponta Grossa/PR</footer>
-<script src="/configurador/configurador.js?v=1"></script></body></html>
+<script src="/configurador/configurador.js?v=5"></script></body></html>

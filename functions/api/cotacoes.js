@@ -6,9 +6,9 @@ async function ensure(env){
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_quotes (id TEXT PRIMARY KEY, grupo TEXT, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'NOVA', nome TEXT, telefone TEXT, ambiente TEXT, largura REAL, altura REAL, fixacao TEXT, tecido TEXT, cor TEXT, forro TEXT, obs TEXT, ip TEXT)`).run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_quotes_rate (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)`).run();
 }
-const TECIDOS={'sintetico':'Linho sintético','linho6':'Linho composto com 6% de linho natural','linho12':'Linho composto com 12% de linho natural'};
-const FIX={'teto':'Fixada no teto (drywall, gesso, laje ou cortineiro embutido)','parede':'Fixada na parede, com suportes e varão wave'};
-const FORROS={'leve':'Forro leve (bloqueio 50%)','gabardine':'Blackout Gabardine (bloqueio 70%)','blackout':'Blackout 100% microfibra'};
+const TECIDOS={'linho':'Linho sintético (prega wave)','sintetico':'Linho sintético','linho6':'Linho composto com 6% de linho natural','linho12':'Linho composto com 12% de linho natural'};
+const FIX={'teto':'No teto, com trilho suíço','parede':'Na parede, com varão wave e suportes'};
+const FORROS={'sem':'Sem forro','leve':'Forro leve (bloqueio 45%)','gab':'Gabardine (bloqueio 70%)','black':'Blackout (bloqueio 100%)','gabardine':'Blackout Gabardine (bloqueio 70%)','blackout':'Blackout 100% microfibra'};
 // POST público: o cliente grava a cotação do ambiente. Limite: 30 envios/hora por IP.
 export async function onRequestPost(context){
   try{

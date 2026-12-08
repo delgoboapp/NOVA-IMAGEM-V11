@@ -374,6 +374,7 @@
         const c = clone(draft.blinds[i]); c.id = newId(); if (c.velum) c.velum = clone(c.velum); draft.blinds.splice(i + 1, 0, c); renderQuote();
       }), del);
       if (b.velum) td.insertBefore(mk('Editar', () => open(b)), td.firstChild);
+      else if (typeof window.openBlindV1258 === 'function') td.insertBefore(mk('Editar', () => window.openBlindV1258(b)), td.firstChild);
     });
   }
   const prevRender = renderQuote;

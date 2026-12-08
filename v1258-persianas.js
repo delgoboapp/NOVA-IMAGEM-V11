@@ -336,9 +336,10 @@
   function bindBlindButton(){ const old=document.getElementById('addBlindBtn'); if(!old||old.dataset.v1283) return; const b=old.cloneNode(true); b.dataset.v1283='1'; old.parentNode.replaceChild(b,old); b.onclick=openBlindV1258; }
   function show(el,on){ const n=document.getElementById(el); if(n) n.style.display=on?'block':'none'; }
   function opt(list, current=''){ return list.map(x=>`<option ${String(x)===String(current)?'selected':''}>${esc(String(x))}</option>`).join(''); }
-  window.openBlindV1258=function(){
+  window.openBlindV1258=function(editItem){
     seedInventory();
-    openModal(`<h2>+ Persiana</h2><div id="bpStepBrand"><p class="muted">Selecione o fornecedor para continuar.</p><label class="field">SELECIONE A MARCA<select id="bpBrandChoice"><option value="">SELECIONE</option><option value="AMORIM">AMORIM</option>${isGestor()?'<option value="REQUINTE">REQUINTE</option>':''}</select></label><div class="actions" style="margin-top:14px"><button id="bpContinue" class="btn primary" disabled>CONTINUAR</button></div></div><div id="bpStepDetails" style="display:none"><p class="muted">Preencha as especificações do fornecedor selecionado.</p><div class="grid two"><label class="field">SELECIONE A MARCA<select id="bpBrand"><option value="">SELECIONE A MARCA</option><option value="AMORIM">AMORIM</option>${isGestor()?'<option value="REQUINTE">REQUINTE</option>':''}</select></label><label class="field">Modelo da persiana<select id="bpModel"><option value="">SELECIONE A MARCA PRIMEIRO</option></select></label><label class="field">Ambiente<input id="bpEnv" placeholder="Ex.: SALA"></label><label class="field">Coleção<select id="bpCollection"></select></label><label class="field">Cor<select id="bpColor"></select></label><label class="field" id="bpColorCodeWrap" style="display:none">Código da cor<input id="bpColorCode" placeholder="Digite o código da cor"></label><label class="field">Largura (cm)<input id="bpW" type="number" min="1"></label><label class="field">Altura (cm)<input id="bpH" type="number" min="1"></label><label class="field">Quantidade<input id="bpQty" type="number" min="1" step="1" value="1"></label><label class="field" id="bpCmdWrap">Lado do comando<select id="bpCmd"><option>DIREITO</option><option>ESQUERDO</option></select></label><div id="bpMultiCommands" style="grid-column:1/-1"></div><label class="field">Altura do comando (cm)<input id="bpCmdH" type="number" min="0" value="120"></label><label class="field">Acionamento<select id="bpDrive"><option value="MANUAL">MANUAL</option><option value="MOTORIZADO REQUINTE">MOTORIZADO REQUINTE</option><option value="MOTORIZADO WIFI">MOTORIZADO WIFI</option></select></label><label class="field" id="bpTubeWrap">Tubo / mecanismo<select id="bpTube">${tubeOptions()}</select></label><label class="field" id="bpBarWrap">Modelo da barra / bandô<select id="bpBar">${barOptions()}</select></label><label class="field" id="bpGuideWrap" style="display:none">GUIAS CAIXA BOX<select id="bpGuide"><option value="60MM">60 mm — R$ 48,00/m (custo)</option><option value="80MM">80 mm — R$ 65,00/m (custo)</option></select></label><label class="field" id="bpCfgWrap">Tipo de conjunto<select id="bpCfg">${configOptions()}</select></label><label class="field" id="bpAccWrap">Cor dos acessórios<select id="bpAccColor">${ACCESSORY_COLORS.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label></div><div id="bpPreview" class="notice" style="margin-top:14px">Preencha as medidas para calcular.</div><div class="actions" style="margin-top:14px"><button id="bpBack" class="btn secondary">VOLTAR</button><button id="bpSave" class="btn primary">ADICIONAR PERSIANA AO ORÇAMENTO</button></div></div>`);
+    const EDIT=(editItem&&editItem.id&&!editItem.velum)?editItem:null;
+    openModal(`<h2>${EDIT?'Editar persiana':'+ Persiana'}</h2><div id="bpStepBrand"><p class="muted">Selecione o fornecedor para continuar.</p><label class="field">SELECIONE A MARCA<select id="bpBrandChoice"><option value="">SELECIONE</option><option value="AMORIM">AMORIM</option>${isGestor()?'<option value="REQUINTE">REQUINTE</option>':''}</select></label><div class="actions" style="margin-top:14px"><button id="bpContinue" class="btn primary" disabled>CONTINUAR</button></div></div><div id="bpStepDetails" style="display:none"><p class="muted">Preencha as especificações do fornecedor selecionado.</p><div class="grid two"><label class="field">SELECIONE A MARCA<select id="bpBrand"><option value="">SELECIONE A MARCA</option><option value="AMORIM">AMORIM</option>${isGestor()?'<option value="REQUINTE">REQUINTE</option>':''}</select></label><label class="field">Modelo da persiana<select id="bpModel"><option value="">SELECIONE A MARCA PRIMEIRO</option></select></label><label class="field">Ambiente<input id="bpEnv" placeholder="Ex.: SALA"></label><label class="field">Coleção<select id="bpCollection"></select></label><label class="field">Cor<select id="bpColor"></select></label><label class="field" id="bpColorCodeWrap" style="display:none">Código da cor<input id="bpColorCode" placeholder="Digite o código da cor"></label><label class="field">Largura (cm)<input id="bpW" type="number" min="1"></label><label class="field">Altura (cm)<input id="bpH" type="number" min="1"></label><label class="field">Quantidade<input id="bpQty" type="number" min="1" step="1" value="1"></label><label class="field" id="bpCmdWrap">Lado do comando<select id="bpCmd"><option>DIREITO</option><option>ESQUERDO</option></select></label><div id="bpMultiCommands" style="grid-column:1/-1"></div><label class="field">Altura do comando (cm)<input id="bpCmdH" type="number" min="0" value="120"></label><label class="field">Acionamento<select id="bpDrive"><option value="MANUAL">MANUAL</option><option value="MOTORIZADO REQUINTE">MOTORIZADO REQUINTE</option><option value="MOTORIZADO WIFI">MOTORIZADO WIFI</option></select></label><label class="field" id="bpTubeWrap">Tubo / mecanismo<select id="bpTube">${tubeOptions()}</select></label><label class="field" id="bpBarWrap">Modelo da barra / bandô<select id="bpBar">${barOptions()}</select></label><label class="field" id="bpGuideWrap" style="display:none">GUIAS CAIXA BOX<select id="bpGuide"><option value="60MM">60 mm — R$ 48,00/m (custo)</option><option value="80MM">80 mm — R$ 65,00/m (custo)</option></select></label><label class="field" id="bpCfgWrap">Tipo de conjunto<select id="bpCfg">${configOptions()}</select></label><label class="field" id="bpAccWrap">Cor dos acessórios<select id="bpAccColor">${ACCESSORY_COLORS.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label></div><div id="bpPreview" class="notice" style="margin-top:14px">Preencha as medidas para calcular.</div><div class="actions" style="margin-top:14px"><button id="bpBack" class="btn secondary">VOLTAR</button><button id="bpSave" class="btn primary">${EDIT?'SALVAR ALTERAÇÕES':'ADICIONAR PERSIANA AO ORÇAMENTO'}</button></div></div>`);
     const $id=id=>document.getElementById(id);
     const state={calc:null,parts:[]};
     $id('bpBrand').closest('.field').style.display='none';
@@ -405,6 +406,28 @@
       fillCollections();
     };
  $id('bpModel').onchange=fillCollections; $id('bpCollection').onchange=fillColors; $id('bpColor').onchange=refresh; fillCollections();
+    if(EDIT){ try{
+      const b=EDIT, sp=b.amSpec||{}, cs=String(b.commandSide||'');
+      const pick=re=>{const m=cs.match(re);return m?m[1].trim():'';};
+      const setV=(id,v)=>{const el=$id(id);if(!el||v===undefined||v===null||v==='')return;v=String(v);if(el.tagName==='SELECT'&&![...el.options].some(o=>o.value===v)){const o=document.createElement('option');o.textContent=v;el.appendChild(o);}el.value=v;};
+      const brand=b.brand||'AMORIM';
+      $id('bpBrandChoice').value=brand;$id('bpBrand').value=brand;$id('bpBrand').dispatchEvent(new Event('change'));
+      $id('bpStepBrand').style.display='none';$id('bpStepDetails').style.display='block';
+      setV('bpModel',b.blindModel);fillCollections();
+      setV('bpCollection',b.collection);fillColors();
+      if(b.blindModel==='HORIZONTAL 25MM')setV('bpColorCode',b.color);else setV('bpColor',b.color);
+      setV('bpEnv',b.environment);setV('bpQty',b.qty||1);setV('bpCmdH',sp.cmdH!=null?sp.cmdH:b.commandHeight);
+      setV('bpAccColor',sp.acc||pick(/Acess[óo]rios:\s*([^•]+)/i));setV('bpGuide',sp.guide||pick(/Guias:\s*([^•]+)/i));
+      setV('bpCfg',sp.cfg||pick(/Conjunto:\s*([^•]+)/i));
+      const parts=Array.isArray(b.parts)&&b.parts.length?b.parts:[{w:b.width,h:b.height,side:'DIREITO'}];
+      setV('bpW',parts[0].w||b.width);setV('bpH',parts[0].h||b.height);setV('bpCmd',parts[0].side);
+      refresh();
+      parts.forEach((x,i)=>{setV('bpPartW'+i,x.w);setV('bpPartH'+i,x.h);setV('bpPartSide'+i,x.side);});
+      if(b.blindModel!=='CAIXA BOX'){setV('bpTube',sp.tube||pick(/Tubo:\s*([^•]+)/i));refresh();setV('bpBar',sp.bar||b.bando||pick(/Barra\/Band[ôo]:\s*([^•]+)/i));}
+      setV('bpDrive',b.drive);
+      refresh();
+      $id('bpBack').style.display='none';
+    }catch(err){console.error('Editar persiana',err);} }
     $id('bpSave').onclick=()=>{
       if($id('bpBrand').value==='REQUINTE'&&!isGestor())return alert('Acesso restrito ao gestor.');if($id('bpBrand').value==='AMORIM'&&!['ROLÔ','ROMANA','CAIXA BOX'].includes($id('bpModel').value))return alert('Selecione um modelo Amorim.');if($id('bpBrand').value==='AMORIM'&&$id('bpDrive').value!=='MANUAL')return alert('CONSULTAR NA PLATAFORMA DO FORNECEDOR.');const model=$id('bpModel').value, item=selected(), w=Number($id('bpW').value), h=Number($id('bpH').value), qty=Math.max(1,Number($id('bpQty').value||1));
       if(!item||!state.calc) return alert('Informe modelo, coleção, cor e medidas.');
@@ -417,16 +440,19 @@
       const detail=[];
       if(model==='ROLÔ'||model==='CAIXA BOX'){if(model==='CAIXA BOX')detail.push(`Guias: ${$id('bpGuide').value}`);detail.push(`Tubo: ${$id('bpTube').value}`); detail.push(`Barra/Bandô: ${$id('bpBar').value}`); detail.push(`Conjunto: ${$id('bpCfg').value}`); detail.push(`Acessórios: ${$id('bpAccColor').value}`); }
       draft.blinds=draft.blinds||[];
-      draft.blinds.push({
-        id:uid(), inventoryId:(availableInventory().find(x=>x.supplier===$id('bpBrand').value&&x.model===(model==='CAIXA BOX'?'ROLÔ':model)&&x.collection===item.collection&&x.color===(model==='HORIZONTAL 25MM'?'CÓDIGO DIGITÁVEL':$id('bpColor').value))?.id||''), environment:$id('bpEnv').value.trim()||'PERSIANA',
+      const NEWB=({
+        id:EDIT?EDIT.id:uid(), inventoryId:(availableInventory().find(x=>x.supplier===$id('bpBrand').value&&x.model===(model==='CAIXA BOX'?'ROLÔ':model)&&x.collection===item.collection&&x.color===(model==='HORIZONTAL 25MM'?'CÓDIGO DIGITÁVEL':$id('bpColor').value))?.id||''), environment:$id('bpEnv').value.trim()||'PERSIANA',
         brand:$id('bpBrand').value,blindModel:model, collection:item.collection, model:`${model} • ${item.collection}`, color,
         bando:(model==='ROLÔ'||model==='CAIXA BOX') ? $id('bpBar').value : '', width:state.calc.parts?.[0]?.w||w, height:state.calc.parts?.[0]?.h||h, parts:state.calc.parts, qty,
         area:state.calc.area, billArea:state.calc.billArea, commandSide:`${sideList.map((x,i)=>`PARTE ${i+1}: ${x}`).join(' / ')} • ALT. ${Number($id('bpCmdH').value||0)} CM${detail.length?` • ${detail.join(' • ')}`:''}`,
         commandHeight:Number($id('bpCmdH').value||0), drive:$id('bpDrive').value, notes, alerts, validationRequired:true, validationText:VALIDATION_TEXT,
         p18:state.calc.p18, p4:state.calc.p4, cash:state.calc.cash, cost:Number(item.cost||0), markup:100,
         perM2P18:state.calc.billArea?state.calc.p18/state.calc.billArea:0, perM2P4:state.calc.billArea?state.calc.p4/state.calc.billArea:0, perM2Cash:state.calc.billArea?state.calc.cash/state.calc.billArea:0,
-        sourceSku:availableInventory().find(x=>x.supplier===$id('bpBrand').value&&x.model===(model==='CAIXA BOX'?'ROLÔ':model)&&x.collection===item.collection&&x.color===(model==='HORIZONTAL 25MM'?'CÓDIGO DIGITÁVEL':$id('bpColor').value))?.sku||''
+        sourceSku:availableInventory().find(x=>x.supplier===$id('bpBrand').value&&x.model===(model==='CAIXA BOX'?'ROLÔ':model)&&x.collection===item.collection&&x.color===(model==='HORIZONTAL 25MM'?'CÓDIGO DIGITÁVEL':$id('bpColor').value))?.sku||'',
+        amSpec:{tube:$id('bpTube').value,bar:$id('bpBar').value,cfg:$id('bpCfg').value,acc:$id('bpAccColor').value,guide:$id('bpGuide').value,cmdH:Number($id('bpCmdH').value||0)}
       });
+      const at=EDIT?draft.blinds.findIndex(x=>x.id===EDIT.id):-1;
+      if(at>=0)draft.blinds[at]=NEWB;else draft.blinds.push(NEWB);
       closeModal(); renderQuote();
     };
   };
