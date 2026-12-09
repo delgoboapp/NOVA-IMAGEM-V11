@@ -68,6 +68,35 @@ function stockSuggest(it){
   return ps.find(p=>code&&N(p.supplier_code)===code)||ps.find(p=>N(p.product_name+' '+(p.color||''))===nm)||null;
 }
 
+
+
+/* ---------- busca automática de títulos já lançados no Contas a Pagar */
+function samePay(p,supName,supId,nNF,dups){
+  if(p.nfeChave)return false;
+  const sn=N(p.supplierName||p.definition||'').replace(/^COMPRA • /,'');
+  const sameSup=(supId&&String(p.supplierId)===String(supId))||(sn&&(sn===N(supName)||sn.includes(N(supName))||N(supName).includes(sn)));
+  if(!sameSup)return false;
+  const doc=N(p.documentNumber||p.title||'');
+  if(nNF&&doc.replace(/\D/g,'').includes(String(nNF).replace(/^0+/,''))&&String(nNF).length>=3)return true;
+  return dups.some(d=>Math.abs(Number(p.value||0)-d.valor)<0.01&&String(p.dueDate)===d.venc);
+}
+function payStatus(x){
+  const own=(db.payables||[]).filter(p=>p.nfeChave===x.chave);
+  const n=Number(x.titulos||0);
+  if(!n)return'<span class="badge warn">SEM TÍTULOS</span>';
+  if(!own.length)return'<span class="badge danger">NÃO ESTÁ NO CONTAS A PAGAR</span>';
+  const pagos=own.filter(p=>Number(p.value)>0&&Number(p.paidValue||0)>=Number(p.value)-0.005).length;
+  const tag=own.length<n?`<span class="badge warn">${own.length}/${n} lançado(s)</span>`:'<span class="badge ok">NO CONTAS A PAGAR</span>';
+  return tag+`<br><small class="muted">${pagos}/${own.length} pago(s)</small>`;
+}
+
+/* ---------- ordens de compra */
+function posFor(sup,includeId){
+  return (db.purchaseOrders||[]).filter(o=>(!sup||String(o.supplierId)===String(sup.id)||N(o.supplierName)===N(sup.name))&&(!['RECEBIDA','FINALIZADA','CANCELADA'].includes(N(o.status))||o.id===includeId));
+}
+function poLabel(o){return `${o.number} • ${o.supplierName||''} • ${dBRs(o.date)} • ${(o.items||[]).length} item(ns)${o.sourceOrderNumber?' • pedido '+o.sourceOrderNumber:''}`}
+function dBRs(d){return d?String(d).slice(0,10).split('-').reverse().join('/'):'-'}
+
 /* ---------- UI */
 function render(){
   const box=$('fiscalXmlPreview');if(!box||!cur)return;
@@ -79,14 +108,20 @@ function render(){
   if(already)h+=`<p class="notice" style="background:#fde8e8;color:#8a1c1c"><strong>Esta nota já foi importada</strong> em ${E((already.importedAt||'').slice(0,10))} por ${E(already.importedBy||'-')}. Não é possível importar de novo.</p>`;
   h+=sup?`<p><strong>Fornecedor cadastrado:</strong> ${E(sup.name)} (${E(fmtCnpj(sup.cnpj))})</p>`
         :`<div class="notice" style="background:#fff4d6"><strong>Fornecedor não cadastrado.</strong> ${E(nf.emit.nome)} • CNPJ ${E(fmtCnpj(nf.emit.cnpj))} • IE ${E(nf.emit.ie)} • ${E(nf.emit.end)} • Tel ${E(nf.emit.fone)}<br><button class="btn primary" id="nfeNewSup" style="margin-top:8px">CADASTRAR FORNECEDOR COM DADOS DO XML</button></div>`;
+  const jaLanc=sup?(db.payables||[]).filter(p=>samePay(p,sup.name,sup.id,nf.nNF,nf.dups)):[];
+  if(jaLanc.length)h+=`<div class="notice" style="background:#e6f0ff"><strong>${jaLanc.length} título(s) deste fornecedor já estão no Contas a Pagar</strong> (${jaLanc.map(p=>E(p.documentNumber||p.title)+' • '+dBR(p.dueDate)+' • '+BR(p.value)).join('; ')}). Ao importar, o sistema pergunta se substitui pelos do XML.</div>`;
+  const pos=posFor(sup);
+  h+=`<div class="field" style="margin:10px 0"><label>Ordem de compra (se houver)<select id="nfePO"><option value="">Sem ordem de compra</option>${pos.map(o=>`<option value="${E(o.id)}" ${cur.po===o.id?'selected':''}>${E(poLabel(o))}</option>`).join('')}</select></label>${cur.po?'':(pos.length?`<small class="muted">${pos.length} ordem(ns) em aberto deste fornecedor.</small>`:'')}</div>`;
+  const poSel=(db.purchaseOrders||[]).find(o=>o.id===cur.po);
+  if(poSel)h+=`<div class="notice"><strong>Ordem ${E(poSel.number)}</strong> pedida: ${(poSel.items||[]).map(x=>`${E(x.name||'')} ${E(x.color||'')} (${Number(x.qty||0)} ${E(x.unit||'')})`).join(' • ')||'sem itens'}</div>`;
   h+=`<datalist id="nfeStockList">${stockOptions().map(p=>`<option value="${E(stockLabel(p))}"></option>`).join('')}</datalist>
   <datalist id="nfeBlindList">${bl.map(c=>`<option value="${E(c.label)}"></option>`).join('')}</datalist>
   <div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Descrição na nota</th><th>Qtd</th><th>Custo real/un</th><th>NCM</th><th>CFOP</th><th>Tipo</th><th>Conciliar com (digite para buscar)</th></tr></thead><tbody>`;
   const used=new Set();
   cur.rows=nf.items.map(it=>{
     const kind=guessKind(it);let sel='';
-    if(kind==='PERSIANA'){const s=suggestBlind(it,bl,used);if(s){used.add(s.label);sel=s.label}}
-    else{const p=stockSuggest(it);if(p)sel=stockLabel(p)}
+    if(kind==='PERSIANA'){const pref=poSel?.sourceOrderNumber?bl.filter(c=>String(c.o.numero)===String(poSel.sourceOrderNumber)):[];const s=suggestBlind(it,pref.length?pref:bl,used)||(pref.length?suggestBlind(it,bl,used):null);if(s){used.add(s.label);sel=s.label}}
+    else{let p=stockSuggest(it);if(!p&&poSel){const ids=(poSel.items||[]).filter(x=>!x.isBlind&&x.productId).map(x=>Number(x.productId));const cands=stockOptions().filter(x=>ids.includes(Number(x.id))&&(N(it.xProd).includes(N(x.product_name))||N(x.product_name).includes(N(it.xProd))));if(cands.length===1)p=cands[0]}if(p)sel=stockLabel(p)}
     return{it,kind,sel}});
   cur.rows.forEach((r,i)=>{const it=r.it;
     h+=`<tr data-i="${i}"><td>${it.n}</td><td>${E(it.xProd)}<br><small class="muted">cód ${E(it.cProd)}</small></td><td>${it.qtd.toLocaleString('pt-BR',{maximumFractionDigits:4})} ${E(it.un)}</td><td>${BR(it.unitCost)}${it.ipi||it.st?`<br><small class="muted">IPI ${BR(it.ipi)} • ST ${BR(it.st)}</small>`:''}</td><td>${E(it.ncm)}</td><td>${E(it.cfop)} → ${E(it.cfopEntrada)}</td>
@@ -106,6 +141,7 @@ function render(){
     const n=nf.emit,obj={id:uid(),name:n.nome,cnpj:fmtCnpj(n.cnpj),ie:n.ie,address:n.end,contact:'',contactInfo:n.fone,materialTypes:[],productType:'',condition:'',avgDays:0,notes:'Cadastrado pela importação do XML da NF '+nf.nNF,createdFrom:'NFE'};
     db.suppliers=db.suppliers||[];db.suppliers.unshift(obj);queueSave();try{renderSuppliers()}catch(_){}render();
   });
+  $('nfePO').onchange=()=>{cur.po=$('nfePO').value;render()};
   $('nfeGo').onclick=doImport;
 }
 
@@ -114,6 +150,7 @@ async function doImport(){
   if(!cloudLoaded||cloudLocked)return alert('Banco não sincronizado. Recarregue e tente novamente.');
   if((db.nfeCompras||[]).some(x=>x.chave===nf.chave))return alert('Nota já importada.');
   const sup=findSupplier(nf);if(!sup)return alert('Cadastre o fornecedor primeiro (botão amarelo).');
+  const po=(db.purchaseOrders||[]).find(o=>o.id===cur.po)||null;
   const stockLines=[],blindLines=[];
   const bl=orderBlinds(),ps=stockOptions();
   const usedB=new Set();
@@ -129,7 +166,7 @@ async function doImport(){
       const g=new Map();
       for(const {r,p} of stockLines){const x=g.get(p.id)||{product_id:p.id,qty:0,cost:0};x.qty+=r.it.qtd;x.cost+=r.it.cost;g.set(p.id,x)}
       const items=[...g.values()].map(x=>({product_id:x.product_id,qty:x.qty,unit_cost:x.qty?x.cost/x.qty:0}));
-      await api('prices',{method:'POST',body:JSON.stringify({action:'RECEBER_COMPRA',order_number:'NF-e '+nf.nNF+' '+sup.name,invoice:nf.nNF,items})});
+      await api('prices',{method:'POST',body:JSON.stringify({action:'RECEBER_COMPRA',order_number:(po?po.number+' • ':'')+'NF-e '+nf.nNF+' '+sup.name,invoice:nf.nNF,items})});
       for(const {r,p} of stockLines){
         if((r.it.ncm&&r.it.ncm!==p.ncm)||(r.it.cfop&&r.it.cfop!==p.cfop_interstate)){
           try{await api('prices',{method:'POST',body:JSON.stringify({action:'EDITAR',id:p.id,ncm:r.it.ncm,cfop_interstate:r.it.cfop,reason:`NCM/CFOP atualizados pela NF ${nf.nNF}`})})}catch(e){console.warn('NCM/CFOP',e)}
@@ -145,14 +182,23 @@ async function doImport(){
       db.blindReceipts.unshift({id:uid(),orderNumber:c.o.numero,blindId:c.b.id,client:c.o.client||'',...info,status:'EM ESTOQUE - VINCULADA AO PEDIDO'});
     }
     db.payables=db.payables||[];
+    const ja=db.payables.filter(p=>samePay(p,sup.name,sup.id,nf.nNF,nf.dups));
+    if(ja.length){
+      const pagos=ja.filter(p=>Number(p.paidValue||0)>0);
+      if(pagos.length){btn.disabled=false;msg.textContent='';return alert(`Já existem ${ja.length} título(s) desta nota lançados à mão no Contas a Pagar e ${pagos.length} já pago(s). Para não duplicar, resolva isso no Contas a Pagar antes de importar.`)}
+      if(!confirm(`Encontrei ${ja.length} título(s) deste fornecedor/nota já lançados à mão no Contas a Pagar:\n\n${ja.map(p=>(p.documentNumber||p.title)+' • '+String(p.dueDate).split('-').reverse().join('/')+' • '+BR(p.value)).join('\n')}\n\nSubstituir pelos títulos do XML (para não duplicar)?`)){btn.disabled=false;msg.textContent='Importação cancelada.';return}
+      const ids=new Set(ja.map(p=>p.id));db.payables=db.payables.filter(p=>!ids.has(p.id));
+    }
+    if(po)db.payables=db.payables.filter(x=>x.purchaseOrderId!==po.id);
     const batchId=uid(),created=[];
     nf.dups.forEach((d,i)=>{
-      const p={id:uid(),title:`NF ${nf.nNF}`,documentNumber:`NF ${nf.nNF}`+(nf.dups.length>1?` - ${d.nDup||i+1}`:''),definition:sup.name,supplierId:sup.id,supplierName:sup.name,quoteNumber:'',dueDate:d.venc,value:Number(d.valor.toFixed(2)),paidValue:0,paidDate:'',notes:`Gerado do XML da NF ${nf.nNF} (chave ${nf.chave})`,barcode:'',personal:false,batchId,installment:nf.dups.length>1?`${i+1}/${nf.dups.length}`:'',createdAt:now,createdBy:user,attachments:[],nfeChave:nf.chave};
+      const p={...(po?{purchaseOrder:po.number,purchaseOrderId:po.id}:{}),id:uid(),title:`NF ${nf.nNF}`,documentNumber:`NF ${nf.nNF}`+(nf.dups.length>1?` - ${d.nDup||i+1}`:''),definition:sup.name,supplierId:sup.id,supplierName:sup.name,quoteNumber:'',dueDate:d.venc,value:Number(d.valor.toFixed(2)),paidValue:0,paidDate:'',notes:`Gerado do XML da NF ${nf.nNF} (chave ${nf.chave})`,barcode:'',personal:false,batchId,installment:nf.dups.length>1?`${i+1}/${nf.dups.length}`:'',createdAt:now,createdBy:user,attachments:[],nfeChave:nf.chave};
       created.push(p)});
     for(let i=created.length-1;i>=0;i--)db.payables.unshift(created[i]);
     db.nfeCompras=db.nfeCompras||[];
     const linhas=cur.rows.map(r=>{let destino='IGNORADA';if(r.kind==='ESTOQUE')destino='ESTOQUE: '+r.sel;else if(r.kind==='PERSIANA')destino='PERSIANA: '+r.sel;return{n:r.it.n,desc:r.it.xProd,qtd:r.it.qtd,un:r.it.un,custo:Number(r.it.unitCost.toFixed(2)),total:Number(r.it.cost.toFixed(2)),ncm:r.it.ncm,cfop:r.it.cfop,destino}});
-    db.nfeCompras.unshift({id:uid(),chave:nf.chave,nNF:nf.nNF,serie:nf.serie,emissao:nf.emissao,fornecedorId:sup.id,fornecedor:sup.name,cnpj:nf.emit.cnpj,vNF:nf.vNF,itens:nf.items.length,estoque:stockLines.length,persianas:blindLines.length,titulos:created.length,titulosInfo:created.map(t=>({doc:t.documentNumber,venc:t.dueDate,valor:t.value})),linhas,importedAt:now,recebidaEm:now.slice(0,10),importedBy:user});
+    db.nfeCompras.unshift({id:uid(),chave:nf.chave,nNF:nf.nNF,serie:nf.serie,emissao:nf.emissao,fornecedorId:sup.id,fornecedor:sup.name,cnpj:nf.emit.cnpj,vNF:nf.vNF,itens:nf.items.length,estoque:stockLines.length,persianas:blindLines.length,titulos:created.length,titulosInfo:created.map(t=>({doc:t.documentNumber,venc:t.dueDate,valor:t.value})),linhas,ordemCompraId:po?po.id:'',ordemCompra:po?po.number:'',importedAt:now,recebidaEm:now.slice(0,10),importedBy:user});
+    if(po){po.invoice=nf.nNF;po.receivedDate=now.slice(0,10);po.total=nf.vNF;po.receiptCheck='Conciliada com a NF-e '+nf.nNF;po.duplicates=created.map(t=>({documentNumber:t.documentNumber,dueDate:t.dueDate,value:t.value}));po.paymentDataEntered=true;po.nfeChave=nf.chave;po.status='FINALIZADA'}
     try{audit('FISCAL','IMPORTAÇÃO NF-e COMPRA',sup.name,`NF ${nf.nNF} • ${BR(nf.vNF)} • ${created.length} título(s)`)}catch(_){}
     queueSave();
     try{renderPayables()}catch(_){}
@@ -180,19 +226,22 @@ function drawList(){
   const fsel=$('nfeFiltro');if(fsel&&fsel.dataset.n!==String(forn.length)){fsel.dataset.n=forn.length;const v=fsel.value;fsel.innerHTML='<option value="">Todos os fornecedores</option>'+forn.map(f=>`<option>${E(f)}</option>`).join('');fsel.value=v}
   const rows=all.filter(x=>(!q||N(x.nNF).includes(q)||N(x.fornecedor).includes(q))&&(!fo||x.fornecedor===fo)&&(!mes||String(x.recebidaEm||'').startsWith(mes)));
   const tot=rows.reduce((a,x)=>a+Number(x.vNF||0),0);
-  let h=`<div class="table-wrap"><table class="table"><thead><tr><th>Fornecedor</th><th>Emissão</th><th>Nº da nota</th><th>Recebimento</th><th>Nº de títulos</th><th>Valor</th><th></th></tr></thead><tbody>`;
+  let h=`<div class="table-wrap"><table class="table"><thead><tr><th>Fornecedor</th><th>Emissão</th><th>Nº da nota</th><th>Recebimento</th><th>Nº de títulos</th><th>Valor</th><th>Contas a pagar</th><th></th></tr></thead><tbody>`;
   h+=rows.map(x=>{
     const op=openId===x.id;
-    let r=`<tr><td>${E(x.fornecedor)}</td><td>${dBR(x.emissao)}</td><td>${E(x.nNF)}</td><td>${dBR(x.recebidaEm)}</td><td>${x.titulos||0}</td><td>${BR(x.vNF)}</td><td><button class="btn ghost" data-nfe-open="${E(x.id)}">${op?'FECHAR DETALHES':'ABRIR DETALHES DA NOTA'}</button></td></tr>`;
+    let r=`<tr><td>${E(x.fornecedor)}</td><td>${dBR(x.emissao)}</td><td>${E(x.nNF)}</td><td>${dBR(x.recebidaEm)}</td><td>${x.titulos||0}</td><td>${BR(x.vNF)}</td><td>${payStatus(x)}</td><td><button class="btn ghost" data-nfe-open="${E(x.id)}">${op?'FECHAR DETALHES':'ABRIR DETALHES DA NOTA'}</button></td></tr>`;
     if(op){
-      r+=`<tr><td colspan="7" style="background:#f6f8f7"><p><strong>Resumo:</strong> ${x.itens} itens • ${x.estoque||0} no estoque • ${x.persianas||0} persiana(s) vinculadas • ${x.titulos||0} título(s) • importada por ${E(x.importedBy||'-')} em ${dBR(x.importedAt)}</p><p style="word-break:break-all"><small class="muted">Chave: ${E(x.chave)}</small></p>`;
+      r+=`<tr><td colspan="8" style="background:#f6f8f7"><p><strong>Resumo:</strong> ${x.ordemCompra?'Ordem de compra '+E(x.ordemCompra)+' • ':''}${x.itens} itens • ${x.estoque||0} no estoque • ${x.persianas||0} persiana(s) vinculadas • ${x.titulos||0} título(s) • importada por ${E(x.importedBy||'-')} em ${dBR(x.importedAt)}</p><p style="word-break:break-all"><small class="muted">Chave: ${E(x.chave)}</small></p>`;
       if((x.titulosInfo||[]).length)r+=`<p><strong>Títulos gerados:</strong> ${x.titulosInfo.map(t=>`${E(t.doc)} • ${dBR(t.venc)} • ${BR(t.valor)}`).join(' &nbsp;|&nbsp; ')}</p>`;
       if((x.linhas||[]).length)r+=`<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Descrição</th><th>Qtd</th><th>Custo/un</th><th>NCM</th><th>CFOP</th><th>Destino</th></tr></thead><tbody>${x.linhas.map(l=>`<tr><td>${l.n}</td><td>${E(l.desc)}</td><td>${Number(l.qtd).toLocaleString('pt-BR',{maximumFractionDigits:4})} ${E(l.un)}</td><td>${BR(l.custo)}</td><td>${E(l.ncm)}</td><td>${E(l.cfop)}</td><td>${E(l.destino)}</td></tr>`).join('')}</tbody></table></div>`;
-      r+=`</td></tr>`;
+      r+=`<p class="actions" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-nfe-tit="${E(x.id)}">VER TÍTULOS</button><button class="btn primary" data-nfe-edit="${E(x.id)}">EDITAR / CONCILIAR COM ORDEM DE COMPRA</button>${!(x.estoque||0)&&!(x.persianas||0)?`<button class="btn ghost" data-nfe-redo="${E(x.id)}">DESFAZER IMPORTAÇÃO (para importar de novo)</button>`:''}</p></td></tr>`;
     }
-    return r}).join('')||`<tr><td colspan="7" class="muted">${all.length?'Nenhuma nota encontrada para o filtro.':'Nenhuma nota importada ainda.'}</td></tr>`;
+    return r}).join('')||`<tr><td colspan="8" class="muted">${all.length?'Nenhuma nota encontrada para o filtro.':'Nenhuma nota importada ainda.'}</td></tr>`;
   h+=`</tbody></table></div><p class="muted">${rows.length} nota(s) • total ${BR(tot)}</p>`;
   host.innerHTML=h;
+  host.querySelectorAll('[data-nfe-tit]').forEach(b=>b.onclick=()=>verTitulos(b.dataset.nfeTit));
+  host.querySelectorAll('[data-nfe-redo]').forEach(b=>b.onclick=()=>undoNote(b.dataset.nfeRedo));
+  host.querySelectorAll('[data-nfe-edit]').forEach(b=>b.onclick=()=>editNote(b.dataset.nfeEdit));
   host.querySelectorAll('[data-nfe-open]').forEach(b=>b.onclick=()=>{openId=openId===b.dataset.nfeOpen?null:b.dataset.nfeOpen;drawList()});
 }
 function toggleImport(show){
@@ -208,6 +257,58 @@ function buildLayout(){
   $('nfeBusca').oninput=drawList;$('nfeFiltro').onchange=drawList;$('nfeMes').onchange=drawList;
   $('nfeToggle').onclick=()=>toggleImport($('nfeImportWrap').hidden);
   drawList();
+}
+
+
+/* ---------- ver títulos / desfazer */
+function notePays(x){return (db.payables||[]).filter(p=>p.nfeChave===x.chave)}
+function verTitulos(id){
+  const x=(db.nfeCompras||[]).find(n=>n.id===id);if(!x)return;
+  const ps=notePays(x).sort((a,b)=>String(a.dueDate).localeCompare(String(b.dueDate))),hoje=new Date().toISOString().slice(0,10);
+  const st=p=>{const paid=Number(p.paidValue||0)>=Number(p.value||0)-0.005&&Number(p.value)>0;return paid?'<span class="badge ok">PAGO</span>':(p.dueDate<hoje?'<span class="badge danger">VENCIDO</span>':'<span class="badge warn">EM ABERTO</span>')};
+  const tot=ps.reduce((a,p)=>a+Number(p.value||0),0);
+  openModal(`<h2>Títulos da NF ${E(x.nNF)} • ${E(x.fornecedor)}</h2>
+  ${ps.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Documento</th><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th>Ordem de compra</th></tr></thead><tbody>${ps.map(p=>`<tr><td>${E(p.documentNumber||p.title)}</td><td>${E(p.installment||'-')}</td><td>${dBR(p.dueDate)}</td><td>${BR(p.value)}</td><td>${st(p)}</td><td>${E(p.purchaseOrder||'-')}</td></tr>`).join('')}</tbody></table></div><p><strong>Total dos títulos:</strong> ${BR(tot)} • <strong>Valor da nota:</strong> ${BR(x.vNF)}${Math.abs(tot-Number(x.vNF))>0.05?' <span class="badge warn">diferente da nota</span>':''}</p>`:'<p class="muted">Nenhum título encontrado no Contas a Pagar para esta nota (podem ter sido excluídos).</p>'}
+  <button class="btn primary" id="nfeVerPag" type="button">ABRIR NO CONTAS A PAGAR</button>`);
+  $('nfeVerPag').onclick=()=>{closeModal(true);setView('payables')};
+}
+function undoNote(id){
+  const x=(db.nfeCompras||[]).find(n=>n.id===id);if(!x)return;
+  if((x.estoque||0)||(x.persianas||0))return alert('Esta nota já deu entrada no estoque ou vinculou persianas; não dá para desfazer por aqui.');
+  const ps=notePays(x);
+  if(ps.some(p=>Number(p.paidValue||0)>0))return alert('Há título desta nota já pago. Não é possível desfazer.');
+  if(!confirm(`Desfazer a importação da NF ${x.nNF}?\n\nSerão removidos ${ps.length} título(s) do Contas a Pagar e a nota sai da lista, para você importar o XML de novo. Nada foi lançado no estoque por ela.`))return;
+  db.payables=(db.payables||[]).filter(p=>p.nfeChave!==x.chave);
+  const po=(db.purchaseOrders||[]).find(o=>o.id===x.ordemCompraId);if(po&&po.nfeChave===x.chave){po.status='ENVIADA';delete po.nfeChave}
+  db.nfeCompras=db.nfeCompras.filter(n=>n.id!==id);
+  try{audit('FISCAL','DESFEZ IMPORTAÇÃO NF-e',x.fornecedor,`NF ${x.nNF}`)}catch(_){}
+  queueSave();try{renderPayables()}catch(_){}openId=null;drawList();
+}
+
+/* ---------- editar nota importada */
+function editNote(id){
+  const x=(db.nfeCompras||[]).find(n=>n.id===id);if(!x)return;
+  const sup=(db.suppliers||[]).find(s=>String(s.id)===String(x.fornecedorId))||{id:x.fornecedorId,name:x.fornecedor};
+  const pays=(x.titulosInfo||[]).map(t=>(db.payables||[]).find(p=>p.nfeChave===x.chave&&p.documentNumber===t.doc));
+  const pos=posFor(sup,x.ordemCompraId);
+  openModal(`<h2>Editar nota ${E(x.nNF)} • ${E(x.fornecedor)}</h2>
+  <div class="grid two"><label class="field">Data do recebimento<input id="neData" type="date" value="${E(x.recebidaEm||'')}"></label>
+  <label class="field">Ordem de compra<select id="nePO"><option value="">Sem ordem de compra</option>${pos.map(o=>`<option value="${E(o.id)}" ${o.id===x.ordemCompraId?'selected':''}>${E(poLabel(o))}</option>`).join('')}</select></label></div>
+  <h3>Títulos no Contas a Pagar</h3>
+  ${(x.titulosInfo||[]).map((t,i)=>{const p=pays[i],paid=p&&Number(p.paidValue||0)>0;return `<div class="grid three"><label class="field">Documento<input value="${E(t.doc)}" disabled></label><label class="field">Vencimento<input data-nev="${i}" type="date" value="${E(p?.dueDate||t.venc)}" ${!p||paid?'disabled':''}></label><label class="field">Valor<input data-nevl="${i}" type="number" step="0.01" value="${Number(p?.value??t.valor)}" ${!p||paid?'disabled':''}></label></div>${!p?'<small class="muted">Título não encontrado no Contas a Pagar (pode ter sido excluído).</small>':paid?'<small class="muted">Título já pago: não editável aqui.</small>':''}`}).join('')||'<p class="muted">Sem títulos.</p>'}
+  <p class="muted">Estoque e persianas já lançados não são alterados por esta edição.</p>
+  <button id="neSave" class="btn primary">Salvar alterações</button>`);
+  $('neSave').onclick=()=>{
+    const poId=$('nePO').value,po=(db.purchaseOrders||[]).find(o=>o.id===poId)||null,old=(db.purchaseOrders||[]).find(o=>o.id===x.ordemCompraId)||null;
+    if(old&&old!==po){old.status='ENVIADA';delete old.nfeChave}
+    x.recebidaEm=$('neData').value||x.recebidaEm;
+    (x.titulosInfo||[]).forEach((t,i)=>{const p=pays[i];if(!p||Number(p.paidValue||0)>0)return;const v=document.querySelector(`[data-nev="${i}"]`).value,vl=Number(document.querySelector(`[data-nevl="${i}"]`).value);if(v)p.dueDate=v;if(vl>0)p.value=Number(vl.toFixed(2));t.venc=p.dueDate;t.valor=p.value;
+      if(po){p.purchaseOrder=po.number;p.purchaseOrderId=po.id}else{delete p.purchaseOrder;delete p.purchaseOrderId}});
+    x.ordemCompraId=po?po.id:'';x.ordemCompra=po?po.number:'';
+    if(po){po.invoice=x.nNF;po.receivedDate=x.recebidaEm;po.total=x.vNF;po.receiptCheck='Conciliada com a NF-e '+x.nNF;po.duplicates=(x.titulosInfo||[]).map(t=>({documentNumber:t.doc,dueDate:t.venc,value:t.valor}));po.paymentDataEntered=true;po.nfeChave=x.chave;po.status='FINALIZADA'}
+    try{audit('FISCAL','EDIÇÃO NF-e COMPRA',x.fornecedor,`NF ${x.nNF}${po?' • OC '+po.number:''}`)}catch(_){}
+    queueSave();closeModal();try{renderPayables()}catch(_){}try{renderAll()}catch(_){}drawList();
+  };
 }
 function hook(){
   const x=$('fiscalXml');if(!x)return;buildLayout();drawList();if(x.dataset.nfe)return;x.dataset.nfe='1';x.onchange=onFile;
