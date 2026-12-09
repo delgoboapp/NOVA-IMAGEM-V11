@@ -55,6 +55,7 @@
       campo: 'tecido', se: i => i.produto === 'Persiana' && ['Rolô', 'Romana', 'Vertical'].includes(i.tipo),
       ajuda: ['Me explica os tecidos', '• Blackout: escurece totalmente o ambiente.\n• Pinpoint: também é blackout, numa coleção mais em conta.\n• Translúcida: filtra a luz, mas o ambiente continua claro.\n• Tela solar: filtra o sol e o calor sem tirar a vista para fora, ideal para cozinha e área gourmet.'] },
     acabamento: { q: 'Prefere com bandô (caixa que esconde o rolo) ou só a barra niveladora?', op: ['Com bandô', 'Barra niveladora'], campo: 'acabamento',
+      ajuda: ['Me explica a diferença', '1ª foto, com bandô: uma caixa em cima esconde o rolo e o mecanismo, e o acabamento fica mais limpo e elegante.\n2ª foto, só com barra niveladora: sem a caixa, o rolo de tecido fica aparente em cima. É a opção mais simples.\n(A barra niveladora é a peça embaixo do tecido que mantém a persiana reta. As duas opções têm.)', ['bando.jpg', 'barra.jpg']],
       se: i => i.produto === 'Persiana' && ['Rolô', 'Stillo'].includes(i.tipo) },
     motor: { q: 'Vai ser motorizada?', op: ['Não, manual', 'Sim, motorizada'], campo: 'motorizada', se: i => i.produto === 'Persiana' && i.tipo !== 'Alumínio' },
     // comum
@@ -127,6 +128,7 @@
     const dA = PASSOS[S.passo];
     if (dA && dA.ajuda && (texto === dA.ajuda[0] || (!viaChip && /(explica|diferen[çc]a|qual a diferen|o que [ée])/i.test(texto)))) {
       S._explicou[S.passo] = true;
+      if (dA.ajuda[2]) { const c = el('div', 'lia-galeria'); [].concat(dA.ajuda[2]).forEach((f, k) => { const im = el('img'); im.src = IMG + f; im.alt = dA.ajuda[0] + ' ' + (k + 1); im.style.background = '#fff'; if ([].concat(dA.ajuda[2]).length > 1) { im.style.flex = '0 0 calc(50% - 4px)'; im.style.width = 'calc(50% - 4px)'; im.style.height = '180px'; } c.appendChild(im); }); add(c); }
       lia(dA.ajuda[1]);
       S._repetindo = true;
       lia('Qual você prefere?');
@@ -253,7 +255,7 @@
   function mostrarResumo() {
     lia('Prontinho' + (S.cliente.nome ? ', ' + S.cliente.nome.split(' ')[0] : '') + '! Confira o resumo. Toque no botão e nossa equipe te responde no WhatsApp com o valor.');
     const card = el('div', 'lia-resumo');
-    const h = el('div', 'lia-resumo-t'); h.textContent = 'Resumo do seu pedido'; card.appendChild(h);
+    const h = el('div', 'lia-resumo-t'); h.textContent = 'RESUMO DA SUA COTAÇÃO'; card.appendChild(h);
     itensTexto().forEach(it => {
       const b = el('div', 'lia-resumo-b');
       const t = el('div', 'lia-resumo-i'); t.textContent = it.titulo; b.appendChild(t);
