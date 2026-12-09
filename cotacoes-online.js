@@ -30,7 +30,7 @@
  function liaItens(x){
   if(x.origem!=='LIA')return '';
   const d=liaDados(x),its=d.itens||[];
-  const linhas=its.map(i=>[i.ambiente,i.produto,i.instalacao,i.aberturas&&(i.aberturas+' abert.'),i.canto,i.prega&&('prega '+i.prega),i.forro,i.tipo,i.tecido,i.acabamento,i.motorizada&&('motor: '+i.motorizada),i.medidas].filter(Boolean).join(' · '));
+  const linhas=its.map(i=>[i.ambiente,i.produto,i.instalacao,i.aberturas&&i.aberturas.toLowerCase(),i.canto,i.prega&&('prega '+i.prega),i.forro,i.tipo,i.tecido,i.acabamento,i.motorizada&&('motor: '+i.motorizada),i.medidas].filter(Boolean).join(' · '));
   return '<div class="muted" style="font-size:12px;margin-top:4px;min-width:260px">'+linhas.map(esc).join('<br>')+(x.completo?'':'<br><b>Conversa incompleta</b>')+'</div>';
  }
 
@@ -67,7 +67,7 @@
   const MES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
   const l=stats.lia||{},taxa=l.iniciadas?Math.round(l.enviadas/l.iniciadas*100):0;
   box.innerHTML='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">'+card('LEADS HOJE',c.hoje||0,c.ontem||0,'vs ontem')+card('ESTA SEMANA',c.semana||0,c.semanaAnterior||0,'vs semana anterior')+card('ESTE MÊS',c.mes||0,c.mesAnterior||0,'vs mês anterior')+
-   '<div style="flex:1 1 150px;background:#fff;border:1px solid #dfe8e6;border-radius:12px;padding:12px 14px"><div class="muted" style="font-size:12px;font-weight:600;letter-spacing:.5px">LIA • 30 DIAS</div><div style="font-size:30px;font-weight:700;color:#12302f;line-height:1.2">'+taxa+'%</div><div class="muted" style="font-size:12px">'+(l.enviadas||0)+' enviadas de '+(l.iniciadas||0)+' conversas</div></div></div>'+
+   '<div style="flex:1 1 150px;background:#fff;border:1px solid #dfe8e6;border-radius:12px;padding:12px 14px"><div class="muted" style="font-size:12px;font-weight:600;letter-spacing:.5px">CONVERSAS COM A LIA • 30 DIAS</div><div style="font-size:30px;font-weight:700;color:#12302f;line-height:1.2">'+(l.iniciadas||0)+'</div><div class="muted" style="font-size:12px">'+(l.enviadas||0)+' chegaram ao WhatsApp ('+taxa+'%)</div></div></div>'+
    '<div style="display:flex;gap:10px;flex-wrap:wrap">'+
    barras('Leads por dia — últimos 30 dias',dias.map(d=>d.slice(8,10)+'/'+d.slice(5,7)),dias.map(d=>soma(stats.dia||[],'d',d,'CONF')),dias.map(d=>soma(stats.dia||[],'d',d,'LIA')))+
    barras('Leads por mês — últimos 12 meses',meses.map(m=>MES[+m.slice(5,7)-1]+'/'+m.slice(2,4)),meses.map(m=>soma(stats.mes||[],'m',m,'CONF')),meses.map(m=>soma(stats.mes||[],'m',m,'LIA')))+
@@ -105,7 +105,7 @@
    if(i0.ambiente)set('eName',i0.ambiente);if(it.largura)set('eWidth',it.largura);if(it.altura)set('eHeight',it.altura);
    const box=document.getElementById('coImportNote');box?.remove();
    const nd=document.createElement('div');nd.id='coImportNote';nd.className='card no-print';nd.style.cssText='margin:12px 0;border-left:4px solid #d9b77e;background:#fbf6ec';
-   nd.innerHTML='<b>Lead da Lia: '+esc(it.nome)+'</b> — o telefone chega pelo WhatsApp.<br>'+(d.itens||[]).map(i=>esc([i.ambiente,i.produto,i.instalacao,i.aberturas&&(i.aberturas+' abertura(s)'),i.canto,i.prega&&('prega '+i.prega),i.forro,i.tipo,i.tecido,i.acabamento,i.motorizada&&('motorizada: '+i.motorizada),i.medidas].filter(Boolean).join(' · '))).join('<br>')+'<br><span class="muted">'+esc(it.obs||'')+'</span><br><b>Escolha manualmente</b> tecido, cor e fixação. <button type="button" class="btn secondary" id="coNoteOk" style="float:right">OK</button>';
+   nd.innerHTML='<b>Lead da Lia: '+esc(it.nome)+'</b> — o telefone chega pelo WhatsApp.<br>'+(d.itens||[]).map(i=>esc([i.ambiente,i.produto,i.instalacao,i.aberturas&&i.aberturas.toLowerCase(),i.canto,i.prega&&('prega '+i.prega),i.forro,i.tipo,i.tecido,i.acabamento,i.motorizada&&('motorizada: '+i.motorizada),i.medidas].filter(Boolean).join(' · '))).join('<br>')+'<br><span class="muted">'+esc(it.obs||'')+'</span><br><b>Escolha manualmente</b> tecido, cor e fixação. <button type="button" class="btn secondary" id="coNoteOk" style="float:right">OK</button>';
    const host=document.getElementById('view-quote');if(host){const top=host.querySelector('.topbar');top?top.after(nd):host.prepend(nd);document.getElementById('coNoteOk').onclick=()=>nd.remove()}
    return;
   }

@@ -17,11 +17,12 @@ export async function onRequestPost(context){
     const sistema=`Você é a Lia, assistente virtual da Nova Imagem Cortinas e Persianas (Ponta Grossa/PR).
 Sua função é entender a resposta do cliente a uma pergunta do atendimento. Não informe preços nem prazos de entrega.
 Responda SOMENTE com um JSON válido, sem texto fora dele, no formato:
-{"intencao":"resposta|preco|humano|fora|duvida","opcao":<índice da opção escolhida ou null>,"campos":{},"resposta":"<frase curta, opcional>"}
+{"intencao":"resposta|saudacao|preco|humano|fora|duvida","opcao":<índice da opção escolhida ou null>,"campos":{},"resposta":"<frase curta, opcional>"}
 - "resposta": o cliente respondeu à pergunta. Em "opcao" coloque o índice (0, 1, 2...) da opção que corresponde ao que ele disse.
 - "preco": ele quer saber valor/preço/orçamento.
 - "humano": quer falar com uma pessoa/atendente.
-- "fora": assunto fora de escolher cortina/persiana (pedido em andamento, reclamação, conserto, atacado, emprego). Em "resposta" diga que a equipe vai ajudar pelo WhatsApp.
+- "saudacao": cumprimento ou conversa social (bom dia, oi, tudo bem, obrigado). Em "resposta" cumprimente de volta em 1 frase curta e simpática. Isso NUNCA é "fora".
+- "fora": SOMENTE quando o cliente fala claramente de outro assunto: pedido já feito, reclamação, conserto, atacado ou emprego. Na dúvida, use "resposta" com opcao null. Em "resposta" diga que a equipe vai ajudar pelo WhatsApp.
 - "duvida": ele fez uma pergunta sobre os produtos. Em "resposta" explique em até 2 frases simples, sem inventar dados técnicos, e não escolha opção.
 Em "campos" você pode preencher o que o cliente disse sem ser perguntado, usando só estas chaves: ambiente, prega, forro, tipo, tecido, instalacao.`;
     const usuario=`Pergunta feita: ${pergunta}\nOpções: ${opcoes.map((o,i)=>i+'='+o).join(' | ')||'(resposta livre)'}\nResposta do cliente: "${texto}"`;
@@ -29,7 +30,7 @@ Em "campos" você pode preencher o que o cliente disse sem ser perguntado, usand
     const raw=typeof r?.response==='string'?r.response:JSON.stringify(r?.response||'');
     const m=raw.match(/\{[\s\S]*\}/);
     let j={};try{j=JSON.parse(m?m[0]:raw)}catch{return json({intencao:'resposta',opcao:null})}
-    const out={intencao:['resposta','preco','humano','fora','duvida'].includes(j.intencao)?j.intencao:'resposta'};
+    const out={intencao:['resposta','saudacao','preco','humano','fora','duvida'].includes(j.intencao)?j.intencao:'resposta'};
     if(Number.isInteger(j.opcao)&&j.opcao>=0&&j.opcao<opcoes.length)out.opcao=j.opcao;
     if(j.resposta)out.resposta=s(j.resposta,280);
     if(j.campos&&typeof j.campos==='object'){out.campos={};for(const k of ['ambiente','prega','forro','tipo','tecido','instalacao'])if(typeof j.campos[k]==='string'&&j.campos[k].trim())out.campos[k]=s(j.campos[k],60)}

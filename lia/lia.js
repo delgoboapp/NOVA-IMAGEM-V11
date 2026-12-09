@@ -26,7 +26,7 @@
   // ---------- estado ----------
   const S = {
     id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
-    itens: [], atual: {}, cliente: {}, passo: null, historico: [], enviado: false
+    itens: [], atual: {}, cliente: {}, passo: null, historico: [], enviado: false, _explicou: {}
   };
 
   // ---------- roteiro ----------
@@ -35,12 +35,16 @@
     produto: { q: 'Você procura cortina, persiana ou as duas?', op: ['Cortina', 'Persiana', 'As duas', 'Ver modelos'], campo: 'produto' },
     ambiente: { q: 'Para qual ambiente?', op: ['Sala', 'Quarto', 'Cozinha', 'Área gourmet', 'Escritório', 'Outro'], campo: 'ambiente' },
     // cortina
-    instalacao: { q: 'Como vai ser a instalação?', op: ['Trilho suíço', 'Varão no teto', 'Varão na parede'], campo: 'instalacao', se: i => i.produto === 'Cortina' },
-    aberturas: { q: 'Quantas aberturas (janelas/portas) nesse ambiente?', op: ['1', '2', '3', '4 ou mais'], campo: 'aberturas', se: i => i.produto === 'Cortina' },
+    instalacao: { q: 'Como vai ser a instalação?', op: ['Trilho suíço', 'Varão no teto', 'Varão na parede'], campo: 'instalacao', se: i => i.produto === 'Cortina',
+      ajuda: ['Me explica as instalações', 'Trilho suíço: fica fixado no teto, é discreto e a cortina corre leve.\nVarão no teto: barra aparente presa no teto, com ponteiras nas pontas.\nVarão na parede: barra aparente presa na parede, acima da janela.'] },
+    aberturas: { q: 'Como a cortina vai abrir?', op: ['Sem abertura no meio', 'Com abertura no meio', 'Com várias aberturas'], campo: 'aberturas', se: i => i.produto === 'Cortina',
+      ajuda: ['Me explica as aberturas', 'Sem abertura no meio: a cortina é uma peça só e corre toda para um lado.\nCom abertura no meio: duas partes que se abrem do centro para os lados.\nCom várias aberturas: mais de duas partes, comum em janelas grandes ou com portas no meio.'] },
     canto: { q: 'A cortina é de canto (em ângulo)?', op: ['Não', 'Sim, é de canto'], campo: 'canto', se: i => i.produto === 'Cortina' },
-    prega: { q: 'Qual acabamento de prega você prefere?', op: ['Wave', 'Franzida', 'Prega sobreposta', 'Argolas', 'Ilhós'], campo: 'prega', se: i => i.produto === 'Cortina' },
+    prega: { q: 'Qual acabamento de prega você prefere?', op: ['Wave', 'Franzida', 'Prega sobreposta', 'Argolas', 'Ilhós'], campo: 'prega', se: i => i.produto === 'Cortina',
+      ajuda: ['Me explica as pregas', 'Wave: ondas regulares e modernas, é a mais pedida hoje.\nFranzida: pregas soltas, visual mais clássico e aconchegante.\nPrega sobreposta (prega macho): pregas dobradas e alinhadas, visual elegante.\nArgolas e ilhós: a cortina corre pelo varão em argolas, visual mais despojado.'] },
     forro: { q: i => 'E o forro?' + (i.ambiente === 'Quarto' ? ' Para quarto, o mais escolhido é o blackout 100%, que escurece totalmente.' : ' Para salas, forro leve ou gabardine deixam a luz mais suave.'),
-      op: ['Sem forro', 'Forro leve', 'Gabardine', 'Blackout 100%'], campo: 'forro', se: i => i.produto === 'Cortina' },
+      op: ['Sem forro', 'Forro leve', 'Gabardine', 'Blackout 100%'], campo: 'forro', se: i => i.produto === 'Cortina',
+      ajuda: ['Me explica os forros', 'O forro fica atrás do tecido da cortina e define quanta luz entra:\n• Sem forro: só o tecido, a luz passa bastante e o visual fica leve.\n• Forro leve: bloqueia cerca de 45% da luz e protege o tecido do sol.\n• Gabardine: bloqueia cerca de 70%, deixa o ambiente na penumbra.\n• Blackout 100%: bloqueia toda a luz, ideal para quarto e para quem dorme de dia.'] },
     // persiana
     tipo: { q: 'Qual tipo de persiana?', op: ['Rolô', 'Stillo (double vision)', 'Romana', 'Vertical', 'Alumínio'], campo: 'tipo', se: i => i.produto === 'Persiana',
       norm: v => v.startsWith('Stillo') ? 'Stillo' : v },
@@ -48,7 +52,8 @@
         ? 'Qual tecido?' + (['Cozinha', 'Área gourmet'].includes(i.ambiente) ? ' Para ' + i.ambiente.toLowerCase() + ', a tela solar é a mais indicada.' : (i.ambiente === 'Quarto' ? ' Para quarto, o blackout é o mais pedido. O Pinpoint é a opção blackout mais em conta.' : ''))
         : 'Precisa escurecer totalmente (blackout) ou deixar passar luz (translúcida)?',
       op: i => i.tipo === 'Rolô' ? ['Blackout', 'Pinpoint', 'Translúcida', 'Tela solar'] : ['Blackout', 'Translúcida'],
-      campo: 'tecido', se: i => i.produto === 'Persiana' && ['Rolô', 'Romana', 'Vertical'].includes(i.tipo) },
+      campo: 'tecido', se: i => i.produto === 'Persiana' && ['Rolô', 'Romana', 'Vertical'].includes(i.tipo),
+      ajuda: ['Me explica os tecidos', '• Blackout: escurece totalmente o ambiente.\n• Pinpoint: também é blackout, numa coleção mais em conta.\n• Translúcida: filtra a luz, mas o ambiente continua claro.\n• Tela solar: filtra o sol e o calor sem tirar a vista para fora, ideal para cozinha e área gourmet.'] },
     acabamento: { q: 'Prefere com bandô (caixa que esconde o rolo) ou só a barra niveladora?', op: ['Com bandô', 'Barra niveladora'], campo: 'acabamento',
       se: i => i.produto === 'Persiana' && ['Rolô', 'Stillo'].includes(i.tipo) },
     motor: { q: 'Vai ser motorizada?', op: ['Não, manual', 'Sim, motorizada'], campo: 'motorizada', se: i => i.produto === 'Persiana' && i.tipo !== 'Alumínio' },
@@ -112,14 +117,28 @@
     if (p === 'resumo') return mostrarResumo(true);
     const d = PASSOS[p];
     const op = typeof d.op === 'function' ? d.op(S.atual) : d.op;
-    lia(typeof d.q === 'function' ? d.q(S.atual) : d.q);
-    chips(op);
+    if (!S._repetindo) lia(typeof d.q === 'function' ? d.q(S.atual) : d.q);
+    S._repetindo = false;
+    chips(d.ajuda && !S._explicou[p] ? op.concat([d.ajuda[0]]) : op);
   }
 
   function responder(texto, viaChip) {
     eu(texto);
+    const dA = PASSOS[S.passo];
+    if (dA && dA.ajuda && (texto === dA.ajuda[0] || (!viaChip && /(explica|diferen[çc]a|qual a diferen|o que [ée])/i.test(texto)))) {
+      S._explicou[S.passo] = true;
+      lia(dA.ajuda[1]);
+      S._repetindo = true;
+      lia('Qual você prefere?');
+      return setTimeout(perguntar, 300);
+    }
     if (viaChip) { if (aplicar(S.passo, texto) !== false) depoisDeResponder(); return; }
     const t = texto.toLowerCase();
+    if (/^\s*(oi+|ol[aá]|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo bem|tudo bom|como vai)[\s!.,?]*(tudo bem|tudo bom|lia)?[\s!.,?]*$/i.test(texto)) {
+      lia(saudacao() + '! Tudo ótimo por aqui, obrigada. 😊');
+      return setTimeout(perguntar, 400);
+    }
+    if (/^\s*(obrigad[oa]|valeu|ok|certo|beleza|blz|show)[\s!.]*$/i.test(texto) && S.passo !== 'resumo') return setTimeout(perguntar, 200);
     if (/(atendente|pessoa|humano|falar com (algu|a loja|voc))/.test(t)) return oferecerWhats('Claro! Vou te passar para nossa equipe agora.');
     if (/(pre[çc]o|valor|quanto (custa|fica|sai)|or[çc]amento)/.test(t) && S.passo !== 'medidas')
       return oferecerWhats('O valor depende das medidas e do tecido escolhido. Quer que eu já te passe para nossa equipe com o que você me contou?', true);
@@ -150,6 +169,7 @@
       digitando.remove();
       if (j.intencao === 'humano') return oferecerWhats('Claro! Vou te passar para nossa equipe agora.');
       if (j.intencao === 'preco') return oferecerWhats('O valor depende das medidas e do tecido. Quer que eu já te passe para nossa equipe com o que você me contou?', true);
+      if (j.intencao === 'saudacao') { lia(j.resposta || (saudacao() + '! 😊')); return setTimeout(perguntar, 400); }
       if (j.intencao === 'fora') return oferecerWhats(j.resposta || 'Esse assunto nossa equipe resolve melhor. Vou te passar para o WhatsApp da loja.');
       if (j.campos) for (const [k, v] of Object.entries(j.campos)) if (v && S.atual[k] == null && typeof v === 'string') S.atual[k] = v.slice(0, 60);
       if (typeof j.opcao === 'number' && op[j.opcao] != null) { if (aplicar(S.passo, op[j.opcao]) !== false) return depoisDeResponder(); return; }
@@ -200,7 +220,7 @@
     return todos.map(i => {
       const l = [];
       if (i.produto === 'Cortina') {
-        l.push([i.instalacao, i.aberturas && (i.aberturas + ' abertura(s)'), i.canto && (i.canto.startsWith('Sim') ? 'de canto' : 'não é de canto')].filter(Boolean).join(' · '));
+        l.push([i.instalacao, i.aberturas && i.aberturas.toLowerCase(), i.canto && (i.canto.startsWith('Sim') ? 'de canto' : 'não é de canto')].filter(Boolean).join(' · '));
         l.push([i.prega && ('Prega ' + i.prega.toLowerCase()), i.forro && ('Forro: ' + i.forro)].filter(Boolean).join(' · '));
       } else {
         l.push([i.tipo, i.tecido, i.acabamento].filter(Boolean).join(' · '));
@@ -291,10 +311,16 @@
   function norm(s) { return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
   function fmt(n) { return n.toFixed(2).replace('.', ','); }
 
+  function saudacao() {
+    let h = new Date().getHours();
+    try { h = Number(new Intl.DateTimeFormat('pt-BR', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Sao_Paulo' }).format(new Date())); } catch (_) {}
+    return h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite';
+  }
+
   function abrir() {
     janela.hidden = false; balao.hidden = true;
     if (!corpo.childElementCount) {
-      lia('Oi! Sou a Lia, assistente virtual da Nova Imagem. Me conta o que você precisa que eu deixo tudo pronto para nossa equipe te atender no WhatsApp.');
+      lia(saudacao() + '! Sou a Lia, assistente virtual da Nova Imagem. Me conta o que você precisa que eu deixo tudo pronto para nossa equipe te atender no WhatsApp.');
       perguntar();
     }
     setTimeout(() => entrada.focus(), 100);
@@ -315,6 +341,7 @@
   .lia-top button{background:none;border:0;color:#fff;width:44px;height:44px;cursor:pointer;font-size:22px}
   .lia-humano{font-size:12px!important;width:auto!important;padding:0 6px;text-decoration:underline}
   .lia-corpo{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .lia-corpo>*{flex-shrink:0}
   .lia-msg{max-width:85%;padding:10px 13px;font-size:14px;line-height:1.45;white-space:pre-line}
   .lia-dela{align-self:flex-start;background:#fff;border:1px solid #e3e5e2;border-radius:4px 16px 16px 16px}
   .lia-eu{align-self:flex-end;background:#0b7570;color:#fff;border-radius:16px 4px 16px 16px}
@@ -327,7 +354,7 @@
   .lia-card-n{padding:7px 9px 2px;font-size:13px;font-weight:600;color:#12302f}.lia-card-s{padding:0 9px 7px;font-size:11px;color:#4d6361}
   .lia-card-n:last-child{padding-bottom:7px}
   .lia-galeria{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory}
-  .lia-galeria img{flex:0 0 78%;aspect-ratio:4/5;object-fit:cover;border-radius:14px;scroll-snap-align:start}
+  .lia-galeria img{flex:0 0 240px;width:240px;height:300px;object-fit:cover;border-radius:14px;scroll-snap-align:start}
   .lia-resumo{background:#fff;border:1px solid #dfe4e2;border-radius:14px;padding:14px;font-size:13.5px;line-height:1.5;display:flex;flex-direction:column;gap:10px}
   .lia-resumo-t{font:600 20px 'Cormorant Garamond',Georgia,serif}
   .lia-resumo-i{font-size:11.5px;font-weight:600;letter-spacing:1px;color:#0b7570}

@@ -31,7 +31,7 @@ export async function onRequestPost(context){
     const p=itens[0]||{};
     const [L,A]=metros(p.medidas);
     const ambiente=itens.map(i=>(i.ambiente||'?')+' ('+(i.produto||'?')+')').join(', ')||'(conversa iniciada)';
-    const fix=p.produto==='Persiana'?[p.tipo,p.acabamento,p.motorizada&&('motorizada: '+p.motorizada)].filter(Boolean).join(' · '):[p.instalacao,p.aberturas&&(p.aberturas+' abertura(s)'),p.canto].filter(Boolean).join(' · ');
+    const fix=p.produto==='Persiana'?[p.tipo,p.acabamento,p.motorizada&&('motorizada: '+p.motorizada)].filter(Boolean).join(' · '):[p.instalacao,p.aberturas&&p.aberturas.toLowerCase(),p.canto].filter(Boolean).join(' · ');
     const tecido=p.produto==='Persiana'?(p.tecido||''):(p.prega?'Prega '+p.prega:'');
     const forro=p.produto==='Persiana'?'':(p.forro||'');
     const obs=[cli.bairro&&('Bairro: '+s(cli.bairro,60)),cli.prazo&&('Prazo: '+s(cli.prazo,30)),!b.completo&&'Informações parciais',p.medidas&&!L&&('Medida: '+p.medidas)].filter(Boolean).join(' • ');
