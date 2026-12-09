@@ -1,10 +1,31 @@
 // Cotações online (configurador público). Tabela própria no D1: não mexe no banco principal (app_state).
 import {verifyToken,json} from './_shared.js';
 const s=(v,n)=>String(v==null?'':v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').trim().slice(0,n);
-async function ensure(env){
+let colunasOk=false;
+export async function ensure(env){
   if(!env.DB)throw new Error('D1 binding DB não configurado.');
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_quotes (id TEXT PRIMARY KEY, grupo TEXT, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'NOVA', nome TEXT, telefone TEXT, ambiente TEXT, largura REAL, altura REAL, fixacao TEXT, tecido TEXT, cor TEXT, forro TEXT, obs TEXT, ip TEXT)`).run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS online_quotes_rate (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, t INTEGER NOT NULL)`).run();
+  // V18.2 • Lia: origem (CONFIGURADOR/LIA), dados da conversa e conclusão. Colunas novas, sem apagar nada.
+  if(!colunasOk){
+    for(const c of ["origem TEXT DEFAULT 'CONFIGURADOR'",'dados TEXT','completo INTEGER DEFAULT 1','enviado INTEGER DEFAULT 1','updated_at TEXT']){try{await env.DB.prepare('ALTER TABLE online_quotes ADD COLUMN '+c).run()}catch(_){}}
+    colunasOk=true;
+  }
+}
+// Indicadores: um lead = um cliente (as cotações do configurador com vários ambientes contam 1 vez). Datas no horário de Brasília.
+async function indicadores(env){
+  const L="status<>'RASCUNHO'",D="date(created_at,'-3 hours')",hoje="date('now','-3 hours')";
+  const um=async(where)=>(await env.DB.prepare(`SELECT COUNT(DISTINCT COALESCE(grupo,id)) n FROM online_quotes WHERE ${L} AND ${where}`).first())?.n||0;
+  const cards={
+    hoje:await um(`${D}=${hoje}`),ontem:await um(`${D}=date(${hoje},'-1 day')`),
+    semana:await um(`${D}>=date(${hoje},'-6 days','weekday 1')`),semanaAnterior:await um(`${D}>=date(${hoje},'-13 days','weekday 1') AND ${D}<date(${hoje},'-6 days','weekday 1')`),
+    mes:await um(`${D}>=date(${hoje},'start of month')`),mesAnterior:await um(`${D}>=date(${hoje},'start of month','-1 month') AND ${D}<date(${hoje},'start of month')`)
+  };
+  const dia=(await env.DB.prepare(`SELECT ${D} d,COALESCE(origem,'CONFIGURADOR') o,COUNT(DISTINCT COALESCE(grupo,id)) n FROM online_quotes WHERE ${L} AND ${D}>=date(${hoje},'-29 days') GROUP BY d,o`).all()).results||[];
+  const mes=(await env.DB.prepare(`SELECT substr(${D},1,7) m,COALESCE(origem,'CONFIGURADOR') o,COUNT(DISTINCT COALESCE(grupo,id)) n FROM online_quotes WHERE ${L} AND ${D}>=date(${hoje},'start of month','-11 months') GROUP BY m,o`).all()).results||[];
+  const lia=await env.DB.prepare(`SELECT COUNT(*) iniciadas,SUM(CASE WHEN status<>'RASCUNHO' THEN 1 ELSE 0 END) enviadas,SUM(CASE WHEN status<>'RASCUNHO' AND completo=1 THEN 1 ELSE 0 END) completas FROM online_quotes WHERE origem='LIA' AND ${D}>=date(${hoje},'-29 days')`).first();
+  const hojeTxt=(await env.DB.prepare(`SELECT ${hoje} h`).first())?.h;
+  return {cards,dia,mes,lia:{iniciadas:lia?.iniciadas||0,enviadas:lia?.enviadas||0,completas:lia?.completas||0},hoje:hojeTxt};
 }
 const TECIDOS={'linho':'Linho sintético (prega wave)','sintetico':'Linho sintético','linho6':'Linho composto com 6% de linho natural','linho12':'Linho composto com 12% de linho natural'};
 const FIX={'teto':'No teto, com trilho suíço','parede':'Na parede, com varão wave e suportes'};
@@ -34,7 +55,9 @@ export async function onRequestPost(context){
 // GET/PATCH/DELETE: só usuários logados no sistema.
 export async function onRequestGet(context){
   const u=await verifyToken(context.env,context.request);if(!u)return json({error:'Sessão inválida ou expirada.'},401);
-  try{await ensure(context.env);const {results}=await context.env.DB.prepare('SELECT id,grupo,created_at,status,nome,telefone,ambiente,largura,altura,fixacao,tecido,cor,forro,obs FROM online_quotes ORDER BY created_at DESC LIMIT 500').all();return json({items:results||[]})}
+  try{await ensure(context.env);
+    if(new URL(context.request.url).searchParams.get('stats'))return json(await indicadores(context.env));
+    const {results}=await context.env.DB.prepare("SELECT id,grupo,created_at,status,nome,telefone,ambiente,largura,altura,fixacao,tecido,cor,forro,obs,COALESCE(origem,'CONFIGURADOR') origem,dados,completo FROM online_quotes WHERE status<>'RASCUNHO' ORDER BY created_at DESC LIMIT 500").all();return json({items:results||[]})}
   catch(e){return json({error:e.message},500)}
 }
 export async function onRequestPatch(context){
