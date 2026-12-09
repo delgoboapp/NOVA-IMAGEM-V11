@@ -98,7 +98,7 @@ function render(){
   h+=`<p id="nfeMsg" class="muted"></p><button class="btn primary" id="nfeGo" ${already?'disabled':''}>IMPORTAR NOTA</button></div>`;
   box.innerHTML=h;
   box.querySelectorAll('tr[data-i]').forEach(tr=>{
-    const r=cur.rows[tr.dataset.i],k=tr.querySelector('[data-k]'),s=tr.querySelector('[data-s]');
+    const r=cur.rows[tr.dataset.i],k=tr.querySelector('[data-k]'),s=tr.querySelector('[data-s]');k.value=r.kind;
     k.onchange=()=>{r.kind=k.value;s.value='';s.list&&s.setAttribute('list',r.kind==='PERSIANA'?'nfeBlindList':'nfeStockList');s.disabled=r.kind==='IGNORAR'};
     s.oninput=()=>{r.sel=s.value};
   });
@@ -151,12 +151,14 @@ async function doImport(){
       created.push(p)});
     for(let i=created.length-1;i>=0;i--)db.payables.unshift(created[i]);
     db.nfeCompras=db.nfeCompras||[];
-    db.nfeCompras.unshift({id:uid(),chave:nf.chave,nNF:nf.nNF,serie:nf.serie,emissao:nf.emissao,fornecedorId:sup.id,fornecedor:sup.name,cnpj:nf.emit.cnpj,vNF:nf.vNF,itens:nf.items.length,estoque:stockLines.length,persianas:blindLines.length,titulos:created.length,importedAt:now,importedBy:user});
+    const linhas=cur.rows.map(r=>{let destino='IGNORADA';if(r.kind==='ESTOQUE')destino='ESTOQUE: '+r.sel;else if(r.kind==='PERSIANA')destino='PERSIANA: '+r.sel;return{n:r.it.n,desc:r.it.xProd,qtd:r.it.qtd,un:r.it.un,custo:Number(r.it.unitCost.toFixed(2)),total:Number(r.it.cost.toFixed(2)),ncm:r.it.ncm,cfop:r.it.cfop,destino}});
+    db.nfeCompras.unshift({id:uid(),chave:nf.chave,nNF:nf.nNF,serie:nf.serie,emissao:nf.emissao,fornecedorId:sup.id,fornecedor:sup.name,cnpj:nf.emit.cnpj,vNF:nf.vNF,itens:nf.items.length,estoque:stockLines.length,persianas:blindLines.length,titulos:created.length,titulosInfo:created.map(t=>({doc:t.documentNumber,venc:t.dueDate,valor:t.value})),linhas,importedAt:now,recebidaEm:now.slice(0,10),importedBy:user});
     try{audit('FISCAL','IMPORTAÇÃO NF-e COMPRA',sup.name,`NF ${nf.nNF} • ${BR(nf.vNF)} • ${created.length} título(s)`)}catch(_){}
     queueSave();
     try{renderPayables()}catch(_){}
     msg.innerHTML=`<strong>Nota importada.</strong> ${stockLines.length} item(ns) no estoque, ${blindLines.length} persiana(s) vinculadas, ${created.length} título(s) no Contas a Pagar.`;
     btn.textContent='IMPORTADA';
+    setTimeout(()=>{cur=null;const pv=$('fiscalXmlPreview');if(pv)pv.innerHTML='';const f=$('fiscalXml');if(f)f.value='';drawList();toggleImport(false)},1800);
   }catch(e){msg.textContent='Falha: '+e.message;btn.disabled=false}
 }
 
@@ -165,8 +167,50 @@ async function onFile(ev){
   if(file.size>5e6){node.textContent='XML maior que 5 MB. Arquivo não aberto.';return}
   try{const nf=parse(await file.text());cur={nf,rows:[]};render()}catch(e){node.textContent='Falha ao ler XML: '+e.message}
 }
+
+/* ---------- lista de notas importadas (recolhidas) */
+const dBR=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'-';
+let openId=null;
+function listCard(){return document.querySelector('[data-fiscal-section="buy"]')}
+function drawList(){
+  const host=$('nfeLista');if(!host)return;
+  const all=db.nfeCompras||[];
+  const q=N($('nfeBusca')?.value||''),fo=$('nfeFiltro')?.value||'',mes=$('nfeMes')?.value||'';
+  const forn=[...new Set(all.map(x=>x.fornecedor))].sort();
+  const fsel=$('nfeFiltro');if(fsel&&fsel.dataset.n!==String(forn.length)){fsel.dataset.n=forn.length;const v=fsel.value;fsel.innerHTML='<option value="">Todos os fornecedores</option>'+forn.map(f=>`<option>${E(f)}</option>`).join('');fsel.value=v}
+  const rows=all.filter(x=>(!q||N(x.nNF).includes(q)||N(x.fornecedor).includes(q))&&(!fo||x.fornecedor===fo)&&(!mes||String(x.recebidaEm||'').startsWith(mes)));
+  const tot=rows.reduce((a,x)=>a+Number(x.vNF||0),0);
+  let h=`<div class="table-wrap"><table class="table"><thead><tr><th>Fornecedor</th><th>Emissão</th><th>Nº da nota</th><th>Recebimento</th><th>Nº de títulos</th><th>Valor</th><th></th></tr></thead><tbody>`;
+  h+=rows.map(x=>{
+    const op=openId===x.id;
+    let r=`<tr><td>${E(x.fornecedor)}</td><td>${dBR(x.emissao)}</td><td>${E(x.nNF)}</td><td>${dBR(x.recebidaEm)}</td><td>${x.titulos||0}</td><td>${BR(x.vNF)}</td><td><button class="btn ghost" data-nfe-open="${E(x.id)}">${op?'FECHAR DETALHES':'ABRIR DETALHES DA NOTA'}</button></td></tr>`;
+    if(op){
+      r+=`<tr><td colspan="7" style="background:#f6f8f7"><p><strong>Resumo:</strong> ${x.itens} itens • ${x.estoque||0} no estoque • ${x.persianas||0} persiana(s) vinculadas • ${x.titulos||0} título(s) • importada por ${E(x.importedBy||'-')} em ${dBR(x.importedAt)}</p><p style="word-break:break-all"><small class="muted">Chave: ${E(x.chave)}</small></p>`;
+      if((x.titulosInfo||[]).length)r+=`<p><strong>Títulos gerados:</strong> ${x.titulosInfo.map(t=>`${E(t.doc)} • ${dBR(t.venc)} • ${BR(t.valor)}`).join(' &nbsp;|&nbsp; ')}</p>`;
+      if((x.linhas||[]).length)r+=`<div class="table-wrap"><table class="table"><thead><tr><th>#</th><th>Descrição</th><th>Qtd</th><th>Custo/un</th><th>NCM</th><th>CFOP</th><th>Destino</th></tr></thead><tbody>${x.linhas.map(l=>`<tr><td>${l.n}</td><td>${E(l.desc)}</td><td>${Number(l.qtd).toLocaleString('pt-BR',{maximumFractionDigits:4})} ${E(l.un)}</td><td>${BR(l.custo)}</td><td>${E(l.ncm)}</td><td>${E(l.cfop)}</td><td>${E(l.destino)}</td></tr>`).join('')}</tbody></table></div>`;
+      r+=`</td></tr>`;
+    }
+    return r}).join('')||`<tr><td colspan="7" class="muted">${all.length?'Nenhuma nota encontrada para o filtro.':'Nenhuma nota importada ainda.'}</td></tr>`;
+  h+=`</tbody></table></div><p class="muted">${rows.length} nota(s) • total ${BR(tot)}</p>`;
+  host.innerHTML=h;
+  host.querySelectorAll('[data-nfe-open]').forEach(b=>b.onclick=()=>{openId=openId===b.dataset.nfeOpen?null:b.dataset.nfeOpen;drawList()});
+}
+function toggleImport(show){
+  const w=$('nfeImportWrap');if(!w)return;w.hidden=!show;const b=$('nfeToggle');if(b)b.textContent=show?'FECHAR IMPORTAÇÃO':'+ IMPORTAR NOVA NOTA (XML)';
+}
+function buildLayout(){
+  const sec=listCard();if(!sec||$('nfeLista'))return;
+  const x=$('fiscalXml'),lab=x.closest('label'),notice=sec.querySelector('.notice'),pv=$('fiscalXmlPreview');
+  const top=document.createElement('div');
+  top.innerHTML=`<div class="actions" style="margin:10px 0;gap:8px;flex-wrap:wrap"><input class="search" id="nfeBusca" placeholder="Buscar por nº da nota ou fornecedor" style="min-width:260px"><select id="nfeFiltro"><option value="">Todos os fornecedores</option></select><label class="muted" style="display:flex;align-items:center;gap:6px">Mês do recebimento <input type="month" id="nfeMes"></label><button class="btn primary" id="nfeToggle" type="button">+ IMPORTAR NOVA NOTA (XML)</button></div><div id="nfeLista"></div><div id="nfeImportWrap" hidden></div>`;
+  (notice||sec.firstElementChild).after(top);
+  const wrap=top.querySelector('#nfeImportWrap');wrap.append(lab,pv);
+  $('nfeBusca').oninput=drawList;$('nfeFiltro').onchange=drawList;$('nfeMes').onchange=drawList;
+  $('nfeToggle').onclick=()=>toggleImport($('nfeImportWrap').hidden);
+  drawList();
+}
 function hook(){
-  const x=$('fiscalXml');if(!x||x.dataset.nfe)return;x.dataset.nfe='1';x.onchange=onFile;
+  const x=$('fiscalXml');if(!x)return;buildLayout();drawList();if(x.dataset.nfe)return;x.dataset.nfe='1';x.onchange=onFile;
   const lab=x.closest('label');if(lab)lab.firstChild.textContent='Selecionar XML da NF-e de compra para conferência e importação';
   const n=x.closest('[data-fiscal-section]')?.querySelector('.notice');
   if(n)n.textContent='Importação de XML: confira os itens, escolha com qual produto do estoque / persiana de pedido cada linha será conciliada e clique em IMPORTAR NOTA. Não há comunicação com a SEFAZ.';
