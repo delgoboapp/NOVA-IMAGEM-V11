@@ -1,4 +1,4 @@
-// V14.11.0 — anexos de Contas a Pagar (boleto / NF) no R2.
+// V18.1.0 — anexos de Contas a Pagar (boleto / NF) no R2.
 // Tabela própria no D1 (ni_payable_attachments), criada automaticamente.
 import {verifyToken,json,trashAttachment} from './_shared.js';
 const error=(message,status=400)=>json({error:message},status);

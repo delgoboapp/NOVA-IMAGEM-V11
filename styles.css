@@ -318,3 +318,10 @@ body{background:linear-gradient(180deg,#f4f8f7 0%,#eef4f3 100%)}
 #payablesTable .ni-pay-item-today td{background:#f0f7ff}
 #payablesTable .ni-pay-item-late:hover td{background:#ffe8e8}
 #payablesTable .ni-pay-item-today:hover td{background:#e4efff}
+
+/* V18.1.0 - tabela de materiais do fornecedor */
+.ni-mat-table{width:100%;border-collapse:collapse;margin-top:6px}
+.ni-mat-table td{padding:7px 10px;border:1px solid var(--line,#ddd);font-size:14px}
+.ni-mat-table td:first-child{width:auto}
+.ni-mat-table td:last-child{width:64px;text-align:center}
+.ni-mat-table input[type=checkbox]{width:18px;height:18px;margin:0;vertical-align:middle}

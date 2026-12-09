@@ -282,7 +282,7 @@ async function salvar(btn) {
     const r = await fetch('/api/cotacoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || 'Não foi possível salvar agora. Tente novamente.');
-    DONE.push(c); return true;
+    DONE.push(c); track('CONFIG_ENVIOU'); return true;
   } catch (e) { bad(e.message); return false; }
   finally { BUSY = false; btn.disabled = false; btn.textContent = old; }
 }
@@ -295,7 +295,11 @@ function whats() {
   });
   location.href = 'https://wa.me/' + WHATS + '?text=' + encodeURIComponent(m.join('\n'));
 }
-$('#nx').onclick = () => { if (validate()) tela(2); };
+/* Contagem de visitas (aparece em Overview > Visitas no configurador de cortinas) */
+var TRK = {};
+function track(ev) { if (TRK[ev]) return; TRK[ev] = 1; try { var v = localStorage.getItem('niVisitor'); if (!v) { v = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random(); localStorage.setItem('niVisitor', v); } fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'EVENT', event: ev, visitor: v, meta: {} }), keepalive: true }).catch(function () {}); } catch (e) {} }
+track('CONFIG_VISITA');
+$('#nx').onclick = () => { if (validate()) { track('CONFIG_INICIOU'); tela(2); } };
 $('#bk').onclick = () => tela(1);
 $('#ask').onclick = async function () {
   if (BUSY) return;

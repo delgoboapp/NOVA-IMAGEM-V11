@@ -1,5 +1,5 @@
 /* =============================================================================
-   Nova Imagem • V14.11.0 • CONTAS A PAGAR
+   Nova Imagem • V18.1.0 • CONTAS A PAGAR
    - Lançamento por fornecedor com vários títulos (Adicionar título / Concluir)
    - Beneficiário com sugestão ao digitar + cadastro rápido no lançamento
    - Nº do documento, observação/referência, linha digitável/PIX, anexo (R2)
@@ -10,7 +10,7 @@
    ========================================================================== */
 (function(){
 'use strict';
-const VERSION='V14.11.0';
+const VERSION='V18.1.0';
 const g=id=>document.getElementById(id);
 const BR=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -564,5 +564,5 @@ if(typeof openModal==='function'){const prevOpenModal=openModal;openModal=functi
 document.querySelectorAll('.footer span').forEach(s=>{if(/ERP V[\d.]+/.test(s.textContent))s.textContent=s.textContent.replace(/ERP V[\d.]+/,'ERP '+VERSION)});
 document.title=document.title.replace(/V[\d.]+/,VERSION);
 
-setTimeout(()=>{try{renderPayables()}catch(e){console.warn('V14.11.0 contas a pagar',e)}},400);
+setTimeout(()=>{try{renderPayables()}catch(e){console.warn('V18.1.0 contas a pagar',e)}},400);
 })();

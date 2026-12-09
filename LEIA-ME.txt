@@ -1,0 +1,9 @@
+NOVA IMAGEM ERP - V18.1.0
+
+Novidades desta versão:
+- Notas Fiscais > Notas de Compra: importação de XML de NF-e
+  (fornecedor, estoque, persianas vinculadas a pedidos, contas a pagar, bloqueio de nota duplicada pela chave).
+- Cadastro de fornecedor: "Materiais fornecidos" em tabela alinhada.
+
+Histórico: V14.10 configurador público e COTAÇÕES ONLINE; V14.11 contas a pagar.
+Publicação: enviar os arquivos para o GitHub (repositório NOVA-IMAGEM-V11); o Cloudflare publica sozinho.
