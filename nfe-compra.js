@@ -1,4 +1,4 @@
-/* ERP Nova Imagem V18.1.0 - Importação de NF-e de compra (XML) */
+/* ERP Nova Imagem V19.0.0 - Importação de NF-e de compra (XML) */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
@@ -126,7 +126,8 @@ function render(){
   cur.rows.forEach((r,i)=>{const it=r.it;
     h+=`<tr data-i="${i}"><td>${it.n}</td><td>${E(it.xProd)}<br><small class="muted">cód ${E(it.cProd)}</small></td><td>${it.qtd.toLocaleString('pt-BR',{maximumFractionDigits:4})} ${E(it.un)}</td><td>${BR(it.unitCost)}${it.ipi||it.st?`<br><small class="muted">IPI ${BR(it.ipi)} • ST ${BR(it.st)}</small>`:''}</td><td>${E(it.ncm)}</td><td>${E(it.cfop)} → ${E(it.cfopEntrada)}</td>
     <td><select data-k><option ${r.kind==='PERSIANA'?'selected':''}>PERSIANA</option><option ${r.kind==='ESTOQUE'?'selected':''}>ESTOQUE</option><option>IGNORAR</option></select></td>
-    <td><input data-s style="min-width:260px" list="${r.kind==='PERSIANA'?'nfeBlindList':'nfeStockList'}" value="${E(r.sel)}" placeholder="${r.kind==='PERSIANA'?'Pedido / cliente / cor':'SKU ou nome do estoque'}"></td></tr>`});
+    <td><input data-s style="min-width:260px" list="${r.kind==='PERSIANA'?'nfeBlindList':'nfeStockList'}" value="${E(r.sel)}" placeholder="${r.kind==='PERSIANA'?'Pedido / cliente / cor':'SKU ou nome do estoque'}" ${r.kind==='IGNORAR'?'disabled':''}>
+    <button type="button" class="btn secondary" data-find style="margin-top:6px;${r.kind==='ESTOQUE'?'':'display:none'}">PROCURAR PRODUTO</button></td></tr>`});
   h+=`</tbody></table></div>`;
   if(nf.dups.length)h+=`<h4>Contas a pagar que serão geradas</h4><ul>${nf.dups.map(d=>`<li>${E(d.nDup)} • vence ${E(d.venc.split('-').reverse().join('/'))} • ${BR(d.valor)}</li>`).join('')}</ul>`;
   else h+=`<p class="muted">A nota não traz parcelas (cobr/dup): nenhum título será gerado.</p>`;
@@ -134,8 +135,10 @@ function render(){
   box.innerHTML=h;
   box.querySelectorAll('tr[data-i]').forEach(tr=>{
     const r=cur.rows[tr.dataset.i],k=tr.querySelector('[data-k]'),s=tr.querySelector('[data-s]');k.value=r.kind;
-    k.onchange=()=>{r.kind=k.value;s.value='';s.list&&s.setAttribute('list',r.kind==='PERSIANA'?'nfeBlindList':'nfeStockList');s.disabled=r.kind==='IGNORAR'};
+    const fb=tr.querySelector('[data-find]');
+    k.onchange=()=>{r.kind=k.value;s.value='';r.sel='';s.list&&s.setAttribute('list',r.kind==='PERSIANA'?'nfeBlindList':'nfeStockList');s.disabled=r.kind==='IGNORAR';fb.style.display=r.kind==='ESTOQUE'?'':'none'};
     s.oninput=()=>{r.sel=s.value};
+    fb.onclick=()=>findProduct(r,s);
   });
   $('nfeNewSup')&&($('nfeNewSup').onclick=()=>{
     const n=nf.emit,obj={id:uid(),name:n.nome,cnpj:fmtCnpj(n.cnpj),ie:n.ie,address:n.end,contact:'',contactInfo:n.fone,materialTypes:[],productType:'',condition:'',avgDays:0,notes:'Cadastrado pela importação do XML da NF '+nf.nNF,createdFrom:'NFE'};
@@ -143,6 +146,75 @@ function render(){
   });
   $('nfePO').onchange=()=>{cur.po=$('nfePO').value;render()};
   $('nfeGo').onclick=doImport;
+}
+
+/* ---------- V19: PROCURAR PRODUTO (busca no estoque ao digitar + produto novo) */
+const unitOf=u=>/^M/i.test(String(u||'').trim())?'M':'UN';
+function closeM(){try{modalClosingByAction=true}catch(_){}closeModal(true)}
+function keepM(){try{modalClosingByAction=false}catch(_){}}
+function choose(r,input,p){
+  r.sel=stockLabel(p);input.value=r.sel;
+  const dl=$('nfeStockList');if(dl&&![...dl.options].some(o=>o.value===r.sel)){const o=document.createElement('option');o.value=r.sel;dl.appendChild(o)}
+  closeM();
+}
+function findProduct(r,input){
+  const it=r.it;
+  openModal(`<h2>Procurar produto no estoque</h2>
+  <p class="muted" style="margin:0 0 8px">Item ${it.n} da nota: <b>${E(it.xProd)}</b> • ${it.qtd.toLocaleString('pt-BR',{maximumFractionDigits:4})} ${E(it.un)} • custo ${BR(it.unitCost)}/un</p>
+  <input id="nfeFindQ" placeholder="Digite parte do nome, cor ou SKU (ex.: suporte, forro, NI-0123)" style="width:100%;padding:10px;border:1px solid #cbdcda;border-radius:8px;font-size:14px" autocomplete="off">
+  <div id="nfeFindList" style="max-height:48vh;overflow:auto;margin-top:8px"></div>
+  <div class="actions" style="margin-top:10px"><button type="button" class="btn primary" id="nfeNewProd">+ ADICIONAR PRODUTO NOVO</button></div>`);
+  $('modal')?.querySelector('.modal')?.classList.add('ni1411-wide');
+  const q=$('nfeFindQ'),list=$('nfeFindList');
+  const active=()=>stockOptions().filter(p=>Number(p.active??1)===1);
+  const draw=()=>{
+    const words=N(q.value).split(/\s+/).filter(Boolean);
+    const rows=active().filter(p=>{const h=N([p.internal_code,p.product_name,p.color,p.supplier_code,p.supplier,p.category].join(' '));return words.every(w=>h.includes(w))})
+      .sort((a,b)=>N(a.product_name).localeCompare(N(b.product_name))||N(a.color).localeCompare(N(b.color))).slice(0,80);
+    list.innerHTML=rows.length?`<table class="table" style="width:100%;min-width:0"><thead><tr><th>SKU</th><th>Produto</th><th>Cor</th><th>Estoque</th><th></th></tr></thead><tbody>${rows.map(p=>`<tr><td>${E(p.internal_code||'-')}</td><td>${E(p.product_name)}<br><small class="muted">${E(p.category||'')}${p.supplier?' • '+E(p.supplier):''}</small></td><td>${E(p.color||'-')}</td><td>${Number(p.stock_quantity||0).toLocaleString('pt-BR',{maximumFractionDigits:2})} ${E(p.unit||'')}</td><td style="white-space:nowrap;text-align:right"><button type="button" class="btn secondary" style="padding:6px 12px" data-pick="${E(p.id)}">ESCOLHER</button></td></tr>`).join('')}</tbody></table>`
+      :'<p class="muted">Nada encontrado. Confira a digitação ou use “Adicionar produto novo”.</p>';
+    list.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>choose(r,input,active().find(p=>String(p.id)===b.dataset.pick)));
+  };
+  q.oninput=draw;draw();setTimeout(()=>q.focus(),50);
+  $('nfeNewProd').onclick=()=>{keepM();newProduct(r,input)};
+}
+function newProduct(r,input){
+  const it=r.it,nf=cur.nf,sup=findSupplier(nf),unit=unitOf(it.un);
+  const guess=/FORRO|BLACKOUT|BLECAUTE/i.test(it.xProd)?'TECIDO DE FORRO':(/TECIDO|LINHO|VOAL|GAZE|SHANTUNG|TELA/i.test(it.xProd)?'TECIDO DE ACABAMENTO':'ACESSÓRIO');
+  const body=$('modalBody');
+  body.innerHTML=`<h2>Adicionar produto novo</h2>
+  <p class="muted">Fornecedor e custo vêm da nota. O SKU NI-XXXX é criado sozinho. Ao concluir a importação, a quantidade da nota (${it.qtd.toLocaleString('pt-BR',{maximumFractionDigits:4})} ${E(unit)}) entra no estoque.</p>
+  <div class="grid two">
+    <label class="field">Tipo<select id="npxCat">${['TECIDO DE ACABAMENTO','TECIDO DE FORRO','ACESSÓRIO','OUTROS'].map(c=>`<option ${c===guess?'selected':''}>${c}</option>`).join('')}</select></label>
+    <label class="field">Nome do produto *<input id="npxName" value="${E(String(it.xProd||'').toUpperCase())}"></label>
+    <label class="field">Cor *<input id="npxColor" value="SEM COR"></label>
+    <label class="field" id="npxWidthWrap">Largura do tecido (cm)<input id="npxWidth" type="number" min="0" step="1" placeholder="Ex.: 300"></label>
+    <label class="field">Unidade<select id="npxUnit"><option value="M" ${unit==='M'?'selected':''}>M</option><option value="UN" ${unit==='UN'?'selected':''}>UN</option></select></label>
+    <label class="field">Markup (%) *<input id="npxMarkup" type="number" min="0" step="0.01" value="130"></label>
+    <label class="field">Custo (da nota)<input readonly value="${BR(it.unitCost)}"></label>
+    <label class="field">Fornecedor<input readonly value="${E(sup?.name||nf.emit.nome)}"></label>
+  </div>
+  <p id="npxMsg" class="muted"></p>
+  <div class="actions"><button type="button" class="btn primary" id="npxSave">CRIAR PRODUTO</button><button type="button" class="btn ghost" id="npxBack">Voltar para a busca</button></div>`;
+  const cat=$('npxCat'),wrap=$('npxWidthWrap');
+  const syncCat=()=>{wrap.style.display=/^TECIDO/.test(cat.value)?'':'none';if(/^TECIDO/.test(cat.value))$('npxUnit').value='M'};
+  cat.onchange=syncCat;syncCat();
+  $('npxBack').onclick=()=>{keepM();findProduct(r,input)};
+  $('npxSave').onclick=async()=>{
+    keepM();
+    const name=$('npxName').value.trim().toUpperCase(),color=($('npxColor').value.trim()||'SEM COR').toUpperCase(),markup=Number($('npxMarkup').value);
+    if(!name)return alert('Informe o nome do produto.');
+    if(!Number.isFinite(markup)||markup<0)return alert('Informe o markup.');
+    const btn=$('npxSave');btn.disabled=true;$('npxMsg').textContent='Criando produto...';
+    try{
+      const res=await api('prices',{method:'POST',body:JSON.stringify({action:'CRIAR',supplier:sup?.name||nf.emit.nome,supplier_code:it.cProd,category:cat.value,product_name:name,color,width_cm:/^TECIDO/.test(cat.value)?Number($('npxWidth').value||0):0,unit:$('npxUnit').value,stock_quantity:0,cost:Number(it.unitCost.toFixed(4)),markup_percent:markup,ncm:it.ncm,cfop_internal:'',cfop_interstate:it.cfop})});
+      try{const pr=await api('prices');if(Array.isArray(pr.products))priceProducts=pr.products}catch(_){}
+      try{setupSelectors()}catch(_){}
+      const p=(res.product&&stockOptions().find(x=>Number(x.id)===Number(res.product.id)))||res.product;
+      if(!p)throw Error('Produto criado, mas não foi possível recarregar o estoque. Recarregue a página.');
+      choose(r,input,p);
+    }catch(e){alert(e.message);btn.disabled=false;$('npxMsg').textContent=''}
+  };
 }
 
 async function doImport(){
