@@ -314,3 +314,38 @@ document.addEventListener('DOMContentLoaded',()=>{guardSelect($('eRailProduct'))
 if(document.readyState!=='loading'){guardSelect($('eRailProduct'));setTimeout(normalizeSwiss,900)}
 if(typeof loadCloud==='function'){const prevLoad=loadCloud;loadCloud=async function(){const r=await prevLoad.apply(this,arguments);setTimeout(normalizeSwiss,300);return r}}
 })();
+
+/* V19.0.1 — Cadastro de Produto Oficial: confirma que gravou e mostra o produto novo na lista.
+   Antes, se a gravação falhasse ou a lista estivesse filtrada, o produto "sumia" sem aviso claro. */
+(function(){
+  const val=id=>String(document.getElementById(id)?.value||'').trim();
+  async function salvarProdutoNovo(btn){
+    const body={action:'CRIAR',supplier:val('npSupplier'),supplier_code:val('npSupplierCode'),category:val('npCategory'),
+      product_name:val('npName').toUpperCase(),color:(val('npColor')||'SEM COR').toUpperCase(),width_cm:Number(val('npWidth')||0),
+      unit:val('npUnit'),stock_quantity:Number(val('npStock')||0),cost:Number(val('npCost')||0),markup_percent:Number(val('npMarkup')||0),
+      ncm:val('npNcm'),cfop_internal:val('npCfopIn'),cfop_interstate:val('npCfopOut')};
+    if(!body.supplier||!body.product_name)return alert('Informe fornecedor e produto.');
+    const label=btn.textContent;btn.disabled=true;btn.textContent='SALVANDO...';
+    let r;
+    try{r=await api('prices',{method:'POST',body:JSON.stringify(body)})}
+    catch(e){btn.disabled=false;btn.textContent=label;return alert('O produto NÃO foi cadastrado.\n\nMotivo: '+(e?.message||e))}
+    closeModal();
+    try{await reloadOfficialProducts()}catch(e){return alert('Produto gravado, mas a lista não recarregou. Atualize a página (F5).')}
+    const id=Number(r?.product?.id||0),code=String(r?.product?.internal_code||'');
+    const found=(priceProducts||[]).find(p=>Number(p.active??1)===1&&((id&&Number(p.id)===id)||(code&&p.internal_code===code)))
+      ||(priceProducts||[]).find(p=>Number(p.active??1)===1&&norm(p.product_name)===body.product_name&&norm(p.color)===body.color&&norm(p.category)===norm(body.category));
+    if(!found)return alert('A nuvem respondeu, mas o produto não apareceu no estoque.\nAtualize a página (F5) e procure por "'+body.product_name+'".');
+    // Limpa filtros e mostra o produto recém-cadastrado
+    ['productCategoryFilter','productSupplierFilter'].forEach(x=>{const el=document.getElementById(x);if(el)el.value=''});
+    const s=document.getElementById('productSearch');if(s)s.value=found.internal_code;
+    renderProducts();
+    alert('Produto '+found.internal_code+' • '+found.product_name+' • '+found.color+' cadastrado com sucesso.');
+  }
+  // Captura o clique antes do handler antigo do app.js
+  document.addEventListener('click',ev=>{
+    const btn=ev.target&&ev.target.closest&&ev.target.closest('#npSave');
+    if(!btn)return;
+    ev.preventDefault();ev.stopImmediatePropagation();
+    if(!btn.disabled)salvarProdutoNovo(btn);
+  },true);
+})();

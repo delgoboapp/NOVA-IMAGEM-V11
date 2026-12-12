@@ -256,7 +256,7 @@ export async function onRequestPost(context){
       return json({ok:true,created:true,internal_code:code});
     }
     if(action==='CRIAR'){
-      const supplier=text(body.supplier),category=text(body.category).toUpperCase(),productName=text(body.product_name),color=text(body.color)||'SEM COR',unit=text(body.unit).toUpperCase()||'UN';
+      const supplier=text(body.supplier),category=text(body.category).toUpperCase(),productName=text(body.product_name).toUpperCase(),color=(text(body.color)||'SEM COR').toUpperCase(),unit=text(body.unit).toUpperCase()||'UN';
       const supplierCode=text(body.supplier_code),widthCm=num(body.width_cm,0),stock=num(body.stock_quantity,0),cost=num(body.cost,0),markup=num(body.markup_percent,130),ncm=text(body.ncm),cfopIn=text(body.cfop_internal),cfopOut=text(body.cfop_interstate);
       if(!supplier||!productName)return json({error:'Fornecedor e produto são obrigatórios.'},400);
       if(!['TECIDO DE ACABAMENTO','TECIDO DE FORRO','ACESSÓRIO','OUTROS'].includes(category))return json({error:'Categoria inválida.'},400);
