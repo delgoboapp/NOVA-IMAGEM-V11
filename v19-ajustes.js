@@ -349,3 +349,77 @@ if(typeof loadCloud==='function'){const prevLoad=loadCloud;loadCloud=async funct
     if(!btn.disabled)salvarProdutoNovo(btn);
   },true);
 })();
+
+/* V19.0.2 — Regras de quantidade WAVE
+   1) Tecido (acabamento e/ou forro) com prega WAVE: +10% de tecido sobre o franzimento,
+      para a cortina fechar. Fita wave e mão de obra continuam pelo franzimento.
+   2) Deslizantes: 1 a cada 5 cm da largura, POR CAMADA. Se a cortina tem WAVE,
+      as duas camadas da cortina completa recebem deslizantes (ex.: 3 m = 60 + 60 = 120),
+      exceto camada com ilhós ou argolas. */
+(function(){
+  if(typeof calcEnvironment!=='function')return;
+  const WAVE_EXTRA=0.10;
+  const tube=p=>typeof isTubePleat==='function'&&isTubePleat(p);
+  function addWaveFabric(calc){
+    if(!calc||calc.waveExtraApplied)return 0;
+    const old=Number(calc.consumption||0),need=Number(calc.gathered||0)*(1+WAVE_EXTRA);
+    let cons;
+    if(calc.mode==='ALTURA'&&Number(calc.fabricWidthCm)>0&&Number(calc.cutLength)>0){
+      const panels=Math.ceil(need/(Number(calc.fabricWidthCm)/100));calc.panels=panels;cons=panels*Number(calc.cutLength);
+    }else cons=need;
+    cons=Math.round(cons*100)/100;
+    if(cons<=old)return 0;
+    calc.consumption=cons;calc.cost=cons*Number(calc.unitPrice||0);calc.waveExtraApplied=true;calc.waveExtraPct=WAVE_EXTRA*100;
+    return (cons-old)*Number(calc.unitPrice||0);
+  }
+  const prevCalc=calcEnvironment;
+  calcEnvironment=function(e){
+    const c=prevCalc.apply(this,arguments);if(!c||!e)return c;
+    let delta=0;
+    try{
+      if(c.finishCalc&&e.finishPleat==='WAVE'){c.finishCalc={...c.finishCalc};delta+=addWaveFabric(c.finishCalc)}
+      if(c.liningCalc&&e.liningPleat==='WAVE'){c.liningCalc={...c.liningCalc};delta+=addWaveFabric(c.liningCalc)}
+      const anyWave=(c.finishCalc&&e.finishPleat==='WAVE')||(c.liningCalc&&e.liningPleat==='WAVE');
+      if(anyWave){
+        const segs=e.angle&&Number(e.angleA)>0&&Number(e.angleB)>0?[Number(e.angleA),Number(e.angleB)]:[Number(e.width||0)];
+        const perLayer=segs.reduce((s,w)=>s+Math.ceil(Math.max(0,w)/5),0);
+        const fq=c.finishCalc&&!tube(e.finishPleat)?perLayer:0;
+        const lq=c.liningCalc&&!tube(e.liningPleat)?perLayer:0;
+        const oldCost=Number(c.sliderCost||0);
+        const newCost=fq*Number(db.priceConfig?.sliders?.finish||0)+lq*Number(db.priceConfig?.sliders?.lining||0);
+        c.finishSliders=fq;c.liningSliders=lq;c.sliderQtyPerLayer=perLayer;c.sliderCost=newCost;
+        delta+=newCost-oldCost;
+      }
+      if(delta){
+        const terms=db.priceConfig?.terms||{};
+        c.base4=Number(c.base4||0)+delta;
+        c.cash=c.base4*(1-Number(terms.cashDiscountPct||0)/100);
+        c.p18=c.base4*(1+Number(terms.p18AddPct||0)/100);
+      }
+    }catch(err){console.warn('V19.0.1 regras WAVE',err)}
+    return c;
+  };
+  // Lista de materiais: deslizantes = soma das duas camadas (antes só contava camada com prega WAVE).
+  const prevReq=officialOrderRequirements;
+  officialOrderRequirements=function(q){
+    const rows=prevReq.apply(this,arguments)||[];
+    try{
+      for(const e of q?.environments||[]){
+        const c=calcEnvironment(e);if(!c)continue;
+        const total=Number(c.finishSliders||0)+Number(c.liningSliders||0);
+        if(!total||!(e.finishPleat==='WAVE'||e.liningPleat==='WAVE'))continue;
+        const manual=e.manualItems||{};
+        const same=rows.filter(r=>String(r.environment||'')===String(e.name||'')&&norm(r.product_name)==='DESLIZANTE WAVE');
+        if(!same.length){
+          const p=typeof officialSliderProduct==='function'?officialSliderProduct(e.fixColor):null;
+          if(p)rows.push({product_id:Number(p.id),internal_code:p.internal_code,product_name:p.product_name,color:p.color,unit:p.unit||'UN',qty:total,environment:e.name,source:'DESLIZANTE WAVE',cost:Number(p.cost||0),markup_percent:Number(p.markup_percent||0),price_cash:Number(p.price_cash||0),price_4x:Number(p.price_4x||0),price_18x:Number(p.price_18x||0)});
+          continue;
+        }
+        if(String(same[0].product_id) in manual)continue;
+        same[0].qty=total;
+        for(let i=rows.length-1;i>=0;i--)if(rows[i]!==same[0]&&same.includes(rows[i]))rows.splice(i,1);
+      }
+    }catch(err){console.warn('V19.0.1 deslizantes',err)}
+    return rows;
+  };
+})();
