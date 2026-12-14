@@ -46,11 +46,16 @@ async function ensureConfig(env){
   let exists=true;
   try{await mp(env,'/v1/account/release_report/config')}catch(e){if(e.status===404)exists=false;else throw e}
   const send=cfg=>mp(env,'/v1/account/release_report/config',{method:exists?'PUT':'POST',body:JSON.stringify(cfg)});
-  try{await send(CONFIG)}
-  catch(e){
-    if(!/column/i.test(e.message))throw e;
-    await send({...CONFIG,columns:BASIC.map(key=>({key}))});
+  // O MP valida alguns campos de forma diferente da documentação: tenta as variações até uma ser aceita.
+  // (A frequência não importa: o sistema pede os relatórios manualmente; o agendamento fica desligado.)
+  const freqs=[{hour:6,type:'daily',value:0},{hour:0,type:'monthly',value:1},{hour:6,type:'weekly',value:'monday'}];
+  const cols=[CONFIG.columns,BASIC.map(key=>({key}))];
+  let lastErr=null;
+  tries:for(const columns of cols)for(const frequency of freqs){
+    try{await send({...CONFIG,columns,frequency});lastErr=null;break tries}
+    catch(e){lastErr=e;if(!/frequency|column/i.test(e.message))throw e}
   }
+  if(lastErr)throw lastErr;
   await setState(env,'config_ok','3');
 }
 
