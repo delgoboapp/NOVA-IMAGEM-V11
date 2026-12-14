@@ -1,6 +1,6 @@
 /* =============================================================================
    Nova Imagem • V19.2.0 • Extrato do Mercado Pago na conta MERCADO PAGO - NOVA IMAGEM
-   - Gestão › Contas: botão MERCADO PAGO (com nº de pendências).
+   - Gestão › Contas: clique no nome da conta MERCADO PAGO - NOVA IMAGEM (nº de pendências ao lado).
    - Uma vez por dia (primeiro gestor que abrir o sistema) e no botão ATUALIZAR AGORA,
      o sistema pede ao MP o relatório de Liberações e importa cada movimento.
    - O saldo do sistema passa a bater com o do MP; cada movimento de fora do sistema
@@ -9,7 +9,7 @@
    ========================================================================== */
 (function(){
 'use strict';
-const VERSION='V19.2.3';
+const VERSION='V19.2.4';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BR=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -38,14 +38,20 @@ const TYPES_OUT=[['FORNECEDOR','Pagamento de fornecedor / despesa da loja'],['PE
 let last=null,polling=null;
 
 /* ------------------------------------------------------- botão na tela Contas */
+// As opções do Mercado Pago ficam escondidas: aparecem só ao clicar no nome da conta
+// "MERCADO PAGO - NOVA IMAGEM" no cartão da tela Contas (com o nº de pendências ao lado).
 function ensureButton(){
-  const bar=document.querySelector('#view-accounts .topbar .actions');
-  if(!bar||!gestor())return;
-  let b=$('mpxBtn');
-  if(!b){b=document.createElement('button');b.id='mpxBtn';b.className='btn secondary';b.onclick=openPanel;bar.prepend(b)}
+  if(!gestor())return;
+  const title=[...document.querySelectorAll('#ni144Accounts .card .card-title')].find(t=>t.textContent.replace(/\s*\d+\s*$/,'').trim()===ACCOUNT);
+  if(!title)return;
+  if(!title.dataset.mpx){
+    title.dataset.mpx='1';title.style.cursor='pointer';title.style.textDecoration='underline';title.title='Clique para abrir o extrato e as opções do Mercado Pago';
+    title.onclick=openPanel;
+  }
   const n=(last?.open||[]).length;
-  b.innerHTML='MERCADO PAGO'+(n?` <span style="background:#c0392b;color:#fff;border-radius:10px;padding:1px 7px;margin-left:4px;font-size:12px">${n}</span>`:'');
-  b.title=n?`${n} movimento(s) do Mercado Pago para classificar`:'Extrato do Mercado Pago';
+  let badge=title.querySelector('.mpx-badge');
+  if(n){if(!badge){badge=document.createElement('span');badge.className='mpx-badge';badge.style.cssText='background:#c0392b;color:#fff;border-radius:10px;padding:1px 7px;margin-left:6px;font-size:11px;text-decoration:none;display:inline-block';title.appendChild(badge)}badge.textContent=n;badge.title=n+' movimento(s) para classificar'}
+  else if(badge)badge.remove();
 }
 
 /* ------------------------------------------------------------------ painel */
@@ -74,7 +80,8 @@ function render(){
     <div class="kpi"><span>Saldo no Mercado Pago${st.mpBalanceAt?' em '+fDT(st.mpBalanceAt):''}</span><strong>${st.mpBalance==null?'—':BR(st.mpBalance)}</strong></div>
     <div class="kpi"><span>Diferença</span><strong style="color:${diff&&Math.abs(diff)>=0.01?'#c0392b':'#23683c'}">${diff==null?'—':BR(diff)}</strong></div>
   </div>
-  ${diff&&Math.abs(diff)>=0.01?`<p class="notice">Os saldos não batem por ${BR(diff)}. ${firstImported?.initial_balance!=null?`No início da importação (${fDT(firstImported.begin_date)}) o Mercado Pago tinha ${BR(firstImported.initial_balance)}. `:''}Se a diferença vem de antes da data de início, use <b>ACERTAR SALDO</b> (fica registrado na auditoria).</p><button class="btn secondary" id="mpxAdjust">ACERTAR SALDO PARA ${BR(st.mpBalance)}</button>`:''}
+  ${diff&&Math.abs(diff)>=0.01?`<p class="notice">Os saldos não batem por ${BR(diff)}. ${firstImported?.initial_balance!=null?`No início da importação (${fDT(firstImported.begin_date)}) o Mercado Pago tinha ${BR(firstImported.initial_balance)}. `:''}Se a diferença vem de antes da data de início (ou de algo que não vai aparecer no extrato), use <b>CONFIRMAR ACERTO PELO MP</b>. Fica registrado na auditoria.</p>`:''}
+  <div class="actions" style="margin-top:6px">${st.mpBalance==null?`<button class="btn secondary" disabled title="Disponível depois da primeira importação do extrato">CONFIRMAR ACERTO PELO MP</button><span class="muted" style="align-self:center">disponível depois da primeira importação</span>`:Math.abs(diff)<0.01?`<button class="btn secondary" disabled>✔ SALDO CONFERE COM O MP</button>`:`<button class="btn primary" id="mpxAdjust">CONFIRMAR ACERTO PELO MP</button>`}</div>
   <p class="muted" style="margin-top:10px">Importando desde ${fDate(st.cutoff&&new Date(Date.parse(st.cutoff)-3*3600e3).toISOString())} • última atualização: ${lastRep?fDT(lastRep.imported_at||lastRep.requested_at)+' ('+E(lastRep.status)+(lastRep.status==='IMPORTADO'?`, ${lastRep.new_rows||0} novo(s)`:'')+')':'nenhuma'}
   ${lastRep?.status==='FALHOU'?`<br><b style="color:#c0392b">Falhou: ${E(lastRep.error||'')}</b>`:''}</p>
   <div class="actions"><button class="btn primary" id="mpxNow" ${waiting?'disabled':''}>${waiting?'AGUARDANDO O MERCADO PAGO...':'ATUALIZAR AGORA'}</button><button class="btn ghost" id="mpxDiag">TESTAR CONEXÃO</button></div>
@@ -122,14 +129,29 @@ async function diag(){
   }catch(e){out.innerHTML=`<p class="notice">Teste falhou: ${E(e.message)}</p>`}
 }
 async function adjust(st){
-  const reason=prompt(`Acertar o saldo da conta ${ACCOUNT} de ${BR(st.systemBalance)} para ${BR(st.mpBalance)}.\n\nJustificativa (mín. 10 letras):`,'Saldo inicial conforme extrato do Mercado Pago');
-  if(!reason)return;
-  try{
-    await api('finance?action=adjust-balance',{method:'POST',body:JSON.stringify({account:ACCOUNT,value:st.mpBalance,date:today(),reason,expectedBalanceCents:Math.round(st.systemBalance*100)})});
-    last=await call('status');render();try{window.ni144Open('accounts')}catch(_){}
-  }catch(e){alert(e.message)}
+  st=st||last;
+  if(!st||st.mpBalance==null)return alert('Ainda não há saldo do Mercado Pago importado. Clique em ATUALIZAR AGORA e aguarde a importação.');
+  const diff=Math.round((st.mpBalance-st.systemBalance)*100)/100;
+  if(Math.abs(diff)<0.01)return alert('O saldo do sistema já confere com o Mercado Pago.');
+  $('modalBody').innerHTML=`<h2>Confirmar acerto pelo Mercado Pago</h2>
+  <div class="kpis"><div class="kpi"><span>Saldo atual no sistema</span><strong>${BR(st.systemBalance)}</strong></div>
+  <div class="kpi"><span>Saldo no Mercado Pago${st.mpBalanceAt?' em '+fDT(st.mpBalanceAt):''}</span><strong>${BR(st.mpBalance)}</strong></div>
+  <div class="kpi"><span>Lançamento de acerto</span><strong style="color:${diff>0?'#23683c':'#c0392b'}">${diff>0?'+ ':'− '}${BR(Math.abs(diff))}</strong></div></div>
+  <p>A conta <b>${ACCOUNT}</b> passa a ficar com <b>${BR(st.mpBalance)}</b>, igual ao Mercado Pago. O acerto é lançado no extrato da conta e fica registrado na auditoria, com seu usuário.</p>
+  <label class="field">Motivo (opcional)<input id="mpxAdjReason" placeholder="Ex.: saldo anterior à data de início do extrato"></label>
+  <div class="actions"><button class="btn primary" id="mpxAdjOk">CONFIRMAR ACERTO</button><button class="btn ghost" id="mpxAdjBack">VOLTAR</button></div>`;
+  $('mpxAdjBack').onclick=render;
+  $('mpxAdjOk').onclick=async()=>{
+    const btn=$('mpxAdjOk');btn.disabled=true;btn.textContent='ACERTANDO...';
+    const extra=String($('mpxAdjReason').value||'').trim();
+    const reason=`Acerto pelo saldo do Mercado Pago${st.mpBalanceAt?' em '+fDT(st.mpBalanceAt):''} (extrato importado)${extra?' • '+extra:''}`;
+    try{
+      await api('finance?action=adjust-balance',{method:'POST',body:JSON.stringify({account:ACCOUNT,value:st.mpBalance,date:today(),reason,expectedBalanceCents:Math.round(st.systemBalance*100)})});
+      try{audit('FINANCEIRO','CONFIRMAR ACERTO PELO MP',ACCOUNT,`${BR(st.systemBalance)} → ${BR(st.mpBalance)}`)}catch(_){}
+      last=await call('status');render();toast('Saldo da conta Mercado Pago acertado.');try{window.ni144Open('accounts')}catch(_){}
+    }catch(e){alert(e.message);btn.disabled=false;btn.textContent='CONFIRMAR ACERTO'}
+  };
 }
-
 /* ------------------------------------------------------------ classificar */
 async function classifyForm(r){
   if(!r)return;const isIn=r.credit>0,types=isIn?TYPES_IN:TYPES_OUT;
