@@ -120,8 +120,12 @@ async function importCsv(env,report,text){
     await env.DB.batch(ops);
   }
   await env.DB.prepare("UPDATE ni_mp_reports SET status='IMPORTADO',imported_at=?,rows=?,new_rows=?,initial_balance=?,final_balance=?,error=NULL WHERE id=?").bind(now,total,fresh,initial,final,report.id).run();
-  if(final!==null){await setState(env,'mp_balance',final);await setState(env,'mp_balance_at',report.end_date)}
-  await setState(env,'last_import_end',report.end_date);
+  // Só um relatório mais recente atualiza o saldo do MP e o ponto de partida do próximo.
+  const prevAt=await getState(env,'mp_balance_at'),prevEnd=await getState(env,'last_import_end'),prevId=Number(await getState(env,'mp_balance_report')||0);
+  const mpEnd=report.mp_end||report.end_date,mpId=Number(report.mp_id||0);
+  const newer=!prevAt||Date.parse(mpEnd)>Date.parse(prevAt)||(Math.abs(Date.parse(mpEnd)-Date.parse(prevAt))<2000&&mpId>=prevId);
+  if(final!==null&&newer){await setState(env,'mp_balance',final);await setState(env,'mp_balance_at',mpEnd);await setState(env,'mp_balance_report',mpId);await setState(env,'mp_balance_seen',now)}
+  if(!prevEnd||Date.parse(report.end_date)>Date.parse(prevEnd))await setState(env,'last_import_end',report.end_date);
   return {rows:total,new:fresh,initial,final};
 }
 
@@ -132,16 +136,24 @@ async function checkReports(env){
   const items=Array.isArray(list)?list:(list.results||[]);
   let imported=0;
   for(const rep of pending){
-    const it=items.find(x=>Math.abs(Date.parse(x.begin_date)-Date.parse(rep.begin_date))<2000&&Math.abs(Date.parse(x.end_date)-Date.parse(rep.end_date))<2000);
+    // O MP pode devolver as datas em UTC ou no horário de Brasília, e ARREDONDA a data final para o fim do dia
+    // (pedido até 11:39 → relatório até 23:59:59). Por isso: mesma data inicial e data final igual ou posterior.
+    const used=new Set((await env.DB.prepare('SELECT file_name FROM ni_mp_reports WHERE file_name IS NOT NULL').all()).results.map(r=>r.file_name));
+    const off=(a,b)=>{const d=Date.parse(a)-Date.parse(b);return [0,3*3600e3,-3*3600e3].some(o=>Math.abs(d-o)<2000)};
+    const fileOf=x=>x.file_name||x.fileName||'';
+    const cands=items.filter(x=>fileOf(x)&&!used.has(fileOf(x))&&off(x.begin_date,rep.begin_date)&&Date.parse(x.end_date)>=Date.parse(rep.end_date)-3*3600e3-2000);
+    let it=cands.sort((a,b)=>Number(b.id||0)-Number(a.id||0))[0];
+    // Último recurso: o relatório manual mais novo, criado depois do pedido e ainda não importado.
+    if(!it)it=items.filter(x=>fileOf(x)&&!used.has(fileOf(x))&&Date.parse(x.date_created||x.generation_date||x.last_modified||0)>=Date.parse(rep.requested_at)-120e3).sort((a,b)=>Number(b.id||0)-Number(a.id||0))[0];
     const file=it?.file_name||it?.fileName;
     if(!file){
       if(Date.now()-Date.parse(rep.requested_at)>3*3600e3)await env.DB.prepare("UPDATE ni_mp_reports SET status='FALHOU',error=? WHERE id=?").bind('O Mercado Pago não entregou o relatório em 3 horas'+(it?' (status '+(it.status||'?')+')':''),rep.id).run();
       continue;
     }
     const r=await mp(env,'/v1/account/release_report/'+encodeURIComponent(file),{},true);
-    if(!r.ok)continue;
+    if(!r.ok){await env.DB.prepare('UPDATE ni_mp_reports SET error=? WHERE id=?').bind(`Relatório ${file} encontrado, download ainda não liberado (HTTP ${r.status}${it.status?', status '+it.status:''}). Tentando de novo.`,rep.id).run();continue}
     await env.DB.prepare('UPDATE ni_mp_reports SET file_name=? WHERE id=?').bind(file,rep.id).run();
-    await importCsv(env,{...rep,file_name:file},await r.text());imported++;
+    await importCsv(env,{...rep,file_name:file,mp_end:it.end_date,mp_id:it.id},await r.text());imported++;
   }
   return {pending:pending.length-imported,imported};
 }
@@ -154,7 +166,7 @@ async function status(env){
   const c=v=>v==null?null:Number(v)/100,row=x=>({...x,credit:c(x.credit),debit:c(x.debit),gross:c(x.gross),fee:c(x.fee),balance:c(x.balance)});
   const mpBal=await getState(env,'mp_balance');
   return {configured:!!env.MP_ACCESS_TOKEN,cutoff:await getState(env,'cutoff'),lastImportEnd:await getState(env,'last_import_end'),
-    mpBalance:mpBal==null?null:Number(mpBal)/100,mpBalanceAt:await getState(env,'mp_balance_at'),systemBalance:c(sys?.bal??0),account:ACCOUNT,
+    mpBalance:mpBal==null?null:Number(mpBal)/100,mpBalanceAt:(await getState(env,'mp_balance_seen'))||(await getState(env,'mp_balance_at')),systemBalance:c(sys?.bal??0),account:ACCOUNT,
     reports:reports.map(r=>({...r,initial_balance:c(r.initial_balance),final_balance:c(r.final_balance)})),open:open.map(row),recent:done.map(row)};
 }
 
@@ -243,7 +255,7 @@ async function diag(env){
   const steps=[];
   const step=async(name,path,init)=>{
     try{const r=await fetch(MP+path,{...(init||{}),headers:{Authorization:'Bearer '+env.MP_ACCESS_TOKEN,'Content-Type':'application/json'}});
-      const t=(await r.text()).slice(0,400);steps.push({name,status:r.status,ok:r.ok,body:t});return r}
+      const t=(await r.text()).slice(0,name.startsWith('Lista')?1500:400);steps.push({name,status:r.status,ok:r.ok,body:t});return r}
     catch(e){steps.push({name,status:0,ok:false,body:String(e.message||e)});return null}
   };
   const tok=String(env.MP_ACCESS_TOKEN||'');
