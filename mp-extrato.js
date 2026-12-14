@@ -9,7 +9,7 @@
    ========================================================================== */
 (function(){
 'use strict';
-const VERSION='V19.3.0';
+const VERSION='V19.3.1';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BR=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -81,7 +81,7 @@ function render(){
     <div class="kpi"><span>Diferença</span><strong style="color:${diff&&Math.abs(diff)>=0.01?'#c0392b':'#23683c'}">${diff==null?'—':BR(diff)}</strong></div>
   </div>
   ${diff&&Math.abs(diff)>=0.01?`<p class="notice">Os saldos não batem por ${BR(diff)}. ${firstImported?.initial_balance!=null?`No início da importação (${fDT(firstImported.begin_date)}) o Mercado Pago tinha ${BR(firstImported.initial_balance)}. `:''}Se a diferença vem de antes da data de início (ou de algo que não vai aparecer no extrato), use <b>CONFIRMAR ACERTO PELO MP</b>. Fica registrado na auditoria.</p>`:''}
-  <div class="actions" style="margin-top:6px">${st.mpBalance==null?`<button class="btn secondary" disabled title="Disponível depois da primeira importação do extrato">CONFIRMAR ACERTO PELO MP</button><span class="muted" style="align-self:center">disponível depois da primeira importação</span>`:Math.abs(diff)<0.01?`<button class="btn secondary" disabled>✔ SALDO CONFERE COM O MP</button>`:`<button class="btn primary" id="mpxAdjust">CONFIRMAR ACERTO PELO MP</button>`}</div>
+  <div class="actions" style="margin-top:6px">${waiting?`<button class="btn secondary" disabled>CONFIRMAR ACERTO PELO MP</button><span class="muted" style="align-self:center">aguarde a importação do relatório em andamento</span>`:!(st.mpBalance>0)&&st.mpBalance!=null?`<button class="btn secondary" disabled>CONFIRMAR ACERTO PELO MP</button><span class="muted" style="align-self:center">saldo do MP zerado no relatório: clique em ATUALIZAR AGORA antes de acertar</span>`:st.mpBalance==null?`<button class="btn secondary" disabled title="Disponível depois da primeira importação do extrato">CONFIRMAR ACERTO PELO MP</button><span class="muted" style="align-self:center">disponível depois da primeira importação</span>`:Math.abs(diff)<0.01?`<button class="btn secondary" disabled>✔ SALDO CONFERE COM O MP</button>`:`<button class="btn primary" id="mpxAdjust">CONFIRMAR ACERTO PELO MP</button>`}</div>
   <p class="muted" style="margin-top:10px">Importando desde ${fDate(st.cutoff&&new Date(Date.parse(st.cutoff)-3*3600e3).toISOString())} • última atualização: ${lastRep?fDT(lastRep.imported_at||lastRep.requested_at)+' ('+E(lastRep.status)+(lastRep.status==='IMPORTADO'?`, ${lastRep.new_rows||0} novo(s)`:'')+')':'nenhuma'}
   ${lastRep?.status==='FALHOU'?`<br><b style="color:#c0392b">Falhou: ${E(lastRep.error||'')}</b>`:''}</p>
   ${st.paused?'<p class="notice">⏸ <b>Consultas automáticas pausadas.</b> O sistema não pede nem confere relatórios sozinho até você retomar. ATUALIZAR AGORA continua funcionando.</p>':''}
@@ -133,6 +133,8 @@ async function diag(){
 async function adjust(st){
   st=st||last;
   if(!st||st.mpBalance==null)return alert('Ainda não há saldo do Mercado Pago importado. Clique em ATUALIZAR AGORA e aguarde a importação.');
+  if((st.reports||[]).some(r=>r.status==='SOLICITADO'))return alert('Há um relatório do Mercado Pago em andamento. Aguarde a importação antes de acertar o saldo.');
+  if(!(st.mpBalance>0)&&!confirm('O saldo do Mercado Pago veio R$ 0,00. Tem certeza de que a conta está zerada no app do Mercado Pago?'))return;
   const diff=Math.round((st.mpBalance-st.systemBalance)*100)/100;
   if(Math.abs(diff)<0.01)return alert('O saldo do sistema já confere com o Mercado Pago.');
   $('modalBody').innerHTML=`<h2>Confirmar acerto pelo Mercado Pago</h2>
