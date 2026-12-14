@@ -89,13 +89,15 @@ async function rowId(parts){
 /* ---------------------------------------------------------- importação */
 async function importCsv(env,report,text){
   const rows=rowsFromCsv(text),now=new Date().toISOString();
-  let total=0,fresh=0,initial=null,final=null;
+  let total=0,fresh=0,initial=null,final=null,lastBal=null,sum=0;
   for(const r of rows){
     const type=String(r.RECORD_TYPE||'').toLowerCase(),desc=String(r.DESCRIPTION||'').toLowerCase();
     const credit=money(r.NET_CREDIT_AMOUNT),debit=money(r.NET_DEBIT_AMOUNT),bal=r.BALANCE_AMOUNT!==undefined&&r.BALANCE_AMOUNT!==''?money(r.BALANCE_AMOUNT):null;
     if(type==='initial_available_balance'){initial=bal??(credit-debit);continue}
-    if(bal!==null)final=bal;
+    // A linha "total" e as de "available_balance" trazem saldo 0/parcial: não servem como saldo final.
     if(type==='total'||type==='available_balance'||(!credit&&!debit))continue;
+    if(bal)lastBal=bal;
+    sum+=credit-debit;
     total++;
     const date=String(r.DATE||r.TRANSACTION_DATE||now),local=date.slice(0,10);
     const src=String(r.SOURCE_ID||''),id=await rowId([src,desc,date,credit,debit]);
@@ -119,6 +121,8 @@ async function importCsv(env,report,text){
     }
     await env.DB.batch(ops);
   }
+  // Saldo final = saldo do início do relatório + entradas − saídas (confere com o app do MP).
+  final=initial!==null?initial+sum:lastBal;
   await env.DB.prepare("UPDATE ni_mp_reports SET status='IMPORTADO',imported_at=?,rows=?,new_rows=?,initial_balance=?,final_balance=?,error=NULL WHERE id=?").bind(now,total,fresh,initial,final,report.id).run();
   // Só um relatório mais recente atualiza o saldo do MP e o ponto de partida do próximo.
   const prevAt=await getState(env,'mp_balance_at'),prevEnd=await getState(env,'last_import_end'),prevId=Number(await getState(env,'mp_balance_report')||0);
@@ -165,7 +169,7 @@ async function status(env){
   const sys=await env.DB.prepare('SELECT a.opening+COALESCE((SELECT SUM(amount) FROM ni_movements m WHERE m.account_id=a.id),0) bal FROM ni_accounts a WHERE a.id=?').bind(ACCOUNT).first();
   const c=v=>v==null?null:Number(v)/100,row=x=>({...x,credit:c(x.credit),debit:c(x.debit),gross:c(x.gross),fee:c(x.fee),balance:c(x.balance)});
   const mpBal=await getState(env,'mp_balance');
-  return {configured:!!env.MP_ACCESS_TOKEN,cutoff:await getState(env,'cutoff'),lastImportEnd:await getState(env,'last_import_end'),
+  return {configured:!!env.MP_ACCESS_TOKEN,paused:(await getState(env,'paused'))==='1',cutoff:await getState(env,'cutoff'),lastImportEnd:await getState(env,'last_import_end'),
     mpBalance:mpBal==null?null:Number(mpBal)/100,mpBalanceAt:(await getState(env,'mp_balance_seen'))||(await getState(env,'mp_balance_at')),systemBalance:c(sys?.bal??0),account:ACCOUNT,
     reports:reports.map(r=>({...r,initial_balance:c(r.initial_balance),final_balance:c(r.final_balance)})),open:open.map(row),recent:done.map(row)};
 }
@@ -239,6 +243,8 @@ export async function onRequest({env,request}){
     }
     if(action==='check')return json({ok:true,...await checkReports(env),...await status(env)});
     if(action==='diag')return json(await diag(env));
+    // Pausar/retomar as consultas automáticas (abertura diária e conferência a cada minuto).
+    if(action==='pause'){await setState(env,'paused',b.paused?'1':'0');await env.DB.prepare('INSERT INTO ni_finance_audit(at,person,action,account_id,detail) VALUES(?,?,?,?,?)').bind(new Date().toISOString(),u.username,b.paused?'PAUSAR EXTRATO MP':'RETOMAR EXTRATO MP',ACCOUNT,b.paused?'Consultas automáticas pausadas':'Consultas automáticas retomadas').run();return json(await status(env))}
     if(action==='classify')return await classify(env,u,b);
     if(action==='reset-cutoff'){
       const n=await env.DB.prepare('SELECT COUNT(*) n FROM ni_mp_extrato').first();

@@ -9,7 +9,7 @@
    ========================================================================== */
 (function(){
 'use strict';
-const VERSION='V19.2.4';
+const VERSION='V19.3.0';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BR=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -84,7 +84,8 @@ function render(){
   <div class="actions" style="margin-top:6px">${st.mpBalance==null?`<button class="btn secondary" disabled title="Disponível depois da primeira importação do extrato">CONFIRMAR ACERTO PELO MP</button><span class="muted" style="align-self:center">disponível depois da primeira importação</span>`:Math.abs(diff)<0.01?`<button class="btn secondary" disabled>✔ SALDO CONFERE COM O MP</button>`:`<button class="btn primary" id="mpxAdjust">CONFIRMAR ACERTO PELO MP</button>`}</div>
   <p class="muted" style="margin-top:10px">Importando desde ${fDate(st.cutoff&&new Date(Date.parse(st.cutoff)-3*3600e3).toISOString())} • última atualização: ${lastRep?fDT(lastRep.imported_at||lastRep.requested_at)+' ('+E(lastRep.status)+(lastRep.status==='IMPORTADO'?`, ${lastRep.new_rows||0} novo(s)`:'')+')':'nenhuma'}
   ${lastRep?.status==='FALHOU'?`<br><b style="color:#c0392b">Falhou: ${E(lastRep.error||'')}</b>`:''}</p>
-  <div class="actions"><button class="btn primary" id="mpxNow" ${waiting?'disabled':''}>${waiting?'AGUARDANDO O MERCADO PAGO...':'ATUALIZAR AGORA'}</button><button class="btn ghost" id="mpxDiag">TESTAR CONEXÃO</button></div>
+  ${st.paused?'<p class="notice">⏸ <b>Consultas automáticas pausadas.</b> O sistema não pede nem confere relatórios sozinho até você retomar. ATUALIZAR AGORA continua funcionando.</p>':''}
+  <div class="actions"><button class="btn primary" id="mpxNow" ${waiting?'disabled':''}>${waiting?'AGUARDANDO O MERCADO PAGO...':'ATUALIZAR AGORA'}</button><button class="btn ghost" id="mpxDiag">TESTAR CONEXÃO</button><button class="btn ghost" id="mpxPause">${st.paused?'▶ RETOMAR CONSULTAS':'⏸ PAUSAR CONSULTAS'}</button></div>
   <div id="mpxDiagOut"></div>
   ${waiting?'<p class="muted">O Mercado Pago leva de alguns segundos a alguns minutos pra gerar o relatório. Pode fechar esta janela: o sistema confere sozinho e avisa quando importar.</p>':''}
   <div class="card-title" style="margin-top:14px">A CLASSIFICAR (${open.length})</div>
@@ -96,6 +97,7 @@ function render(){
   ${(st.recent||[]).length?`<details style="margin-top:10px"><summary>Últimos classificados (${st.recent.length})</summary><table class="table" style="margin-top:6px"><tr><th>Data</th><th>Movimento</th><th>Classificado como</th><th style="text-align:right">Valor</th></tr>${st.recent.map(r=>`<tr><td>${fDate(r.local_date)}</td><td>${E(descLabel(r.description))}</td><td>${E(r.status==='AUTO_LINK'?'Link de pagamento (automático)':(([...TYPES_IN,...TYPES_OUT].find(t=>t[0]===r.category)||[,r.category])[1]))}${r.order_no?' • pedido '+pad(r.order_no):''}${r.note?' • '+E(r.note):''}</td><td style="text-align:right">${r.credit>0?'+ '+BR(r.gross):'− '+BR(r.debit)}</td></tr>`).join('')}</table></details>`:''}`;
   if($('mpxNow'))$('mpxNow').onclick=()=>start();
   if($('mpxDiag'))$('mpxDiag').onclick=diag;
+  if($('mpxPause'))$('mpxPause').onclick=async()=>{try{last=await call('pause',{paused:!st.paused});if(last.paused&&polling){clearInterval(polling);polling=null}render()}catch(e){alert(e.message)}};
   if($('mpxAdjust'))$('mpxAdjust').onclick=()=>adjust(st);
   body.querySelectorAll('[data-mpx-class]').forEach(b=>b.onclick=()=>classifyForm((st.open||[]).find(r=>r.id===b.dataset.mpxClass)));
 }
@@ -105,18 +107,18 @@ async function start(cutoff){
   try{
     const b=$('mpxNow')||$('mpxActivate');if(b){b.disabled=true;b.textContent='SOLICITANDO...'}
     await call('start',cutoff?{cutoff}:{});
-    last=await call('status');render();poll();
+    last=await call('status');render();poll(true);
   }catch(e){alert('Não foi possível atualizar: '+e.message);try{last=await call('status');render()}catch(_){}}
 }
-function poll(){
-  if(polling)return;let tries=0;
+function poll(force){
+  if(polling||(last?.paused&&!force))return;let tries=0;
   polling=setInterval(async()=>{
     tries++;
     try{
       const before=(last?.open||[]).length,r=await call('check',{});last=r;
       if($('mpxNow')||$('mpxActivate')||document.querySelector('[data-mpx-class]'))render();else ensureButton();
       if(r.imported){const n=(r.open||[]).length;toast(`Extrato do Mercado Pago atualizado.${n>before?` ${n-before} movimento(s) novo(s) para classificar.`:''}`);try{if(document.querySelector('#view-accounts.active'))window.ni144Open('accounts')}catch(_){}}
-      if(!(r.reports||[]).some(x=>x.status==='SOLICITADO')||tries>30){clearInterval(polling);polling=null}
+      if(!(r.reports||[]).some(x=>x.status==='SOLICITADO')||tries>30||(r.paused&&!force)){clearInterval(polling);polling=null}
     }catch(e){if(tries>30){clearInterval(polling);polling=null}}
   },60000);
   setTimeout(async()=>{try{last=await call('check',{});if($('mpxNow'))render();else ensureButton()}catch(_){}},15000);
@@ -205,7 +207,7 @@ async function daily(){
   if(!gestor())return;
   try{
     last=await call('status');ensureButton();
-    if(!last.configured||!last.cutoff)return;
+    if(!last.configured||!last.cutoff||last.paused)return;
     if((last.reports||[]).some(r=>r.status==='SOLICITADO')){poll();return}
     const ref=(last.reports||[])[0];
     const lastAt=ref?Date.parse(ref.imported_at||ref.requested_at):0;

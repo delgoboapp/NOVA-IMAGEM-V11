@@ -1,4 +1,4 @@
-// V19.1.0 — Link de pagamento do Mercado Pago (Checkout Pro) com baixa automática. V19.2.0: integra com o extrato (mpextrato.js).
+// V19.1.0 — Link de pagamento do Mercado Pago (Checkout Pro) com baixa automática. V19.2.0: integra com o extrato (mpextrato.js). V19.3.0: boleto.
 // Variáveis no Cloudflare (Settings › Variables and secrets, tipo Secret):
 //   MP_ACCESS_TOKEN    → Access Token de PRODUÇÃO (APP_USR-...)
 //   MP_WEBHOOK_SECRET  → assinatura secreta dos Webhooks (opcional, recomendado)
@@ -35,7 +35,7 @@ async function setup(env){
 async function mp(env,path,init={}){
   const r=await fetch(MP+path,{...init,headers:{Authorization:'Bearer '+env.MP_ACCESS_TOKEN,'Content-Type':'application/json',...(init.headers||{})}});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)throw Error('Mercado Pago: '+(d.message||d.error||('HTTP '+r.status)));
+  if(!r.ok){const cause=Array.isArray(d.cause)?d.cause.map(c=>c.description||c.code).filter(Boolean).join('; '):'';throw Error('Mercado Pago: '+(d.message||d.error||('HTTP '+r.status))+(cause?' ('+cause+')':''))}
   return d;
 }
 // Data/hora de Brasília no formato aceito pelo MP (2026-12-21T23:59:59.000-03:00)
@@ -44,6 +44,11 @@ const brDate=iso=>new Date(Date.parse(iso||new Date().toISOString())-3*3600e3).t
 
 async function expirePreference(env,prefId){
   if(!prefId)return;
+  // V19.3: boletos guardam 'BOLETO:<id do pagamento>'. Boleto em aberto é cancelado; pago não é tocado.
+  if(String(prefId).startsWith('BOLETO:')){
+    try{const pid=String(prefId).slice(7),p=await mp(env,'/v1/payments/'+pid);if(p.status==='pending')await mp(env,'/v1/payments/'+pid,{method:'PUT',body:JSON.stringify({status:'cancelled'})})}catch(e){console.warn('cancelar boleto',e.message)}
+    return;
+  }
   try{await mp(env,'/checkout/preferences/'+encodeURIComponent(prefId),{method:'PUT',body:JSON.stringify({expires:true,expiration_date_to:brIso(Date.now()-60e3)})})}catch(e){console.warn('expirar link',e.message)}
 }
 
@@ -140,7 +145,7 @@ export async function onRequest({env,request}){
       const orderNo=String(b.orderNo||'').replace(/\D/g,'').slice(0,12);
       if(!(value>0)||!orderNo)return error('Informe pedido e valor.');
       // Links anteriores ainda em aberto do mesmo pedido são encerrados (evita pagamento em dobro).
-      const open=(await env.DB.prepare("SELECT id,preference_id FROM ni_mp_links WHERE order_no=? AND status='ABERTO'").bind(orderNo).all()).results;
+      const open=(await env.DB.prepare("SELECT id,preference_id FROM ni_mp_links WHERE order_no=? AND status='ABERTO' AND (preference_id IS NULL OR preference_id NOT LIKE 'BOLETO:%')").bind(orderNo).all()).results;
       for(const l of open){await expirePreference(env,l.preference_id);await env.DB.prepare("UPDATE ni_mp_links SET status='SUBSTITUÍDO' WHERE id=?").bind(l.id).run()}
       const linkId=crypto.randomUUID(),now=Date.now(),expires=brIso(now+LINK_DAYS*864e5);
       const pref={
@@ -155,8 +160,42 @@ export async function onRequest({env,request}){
         metadata:{pedido:orderNo,criado_por:u.username,link_id:linkId}
       };
       const d=await mp(env,'/checkout/preferences',{method:'POST',body:JSON.stringify(pref)});
-      await env.DB.prepare('INSERT INTO ni_mp_links VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(linkId,orderNo,String(b.client||'').slice(0,120),C(value),inst,d.id||null,d.init_point||null,'ABERTO',u.username,new Date(now).toISOString(),new Date(now+LINK_DAYS*864e5).toISOString()).run();
+      await env.DB.prepare('INSERT INTO ni_mp_links(id,order_no,client,amount,installments,preference_id,url,status,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(linkId,orderNo,String(b.client||'').slice(0,120),C(value),inst,d.id||null,d.init_point||null,'ABERTO',u.username,new Date(now).toISOString(),new Date(now+LINK_DAYS*864e5).toISOString()).run();
       return json({ok:true,linkId,id:d.id,url:d.init_point,expiresAt:new Date(now+LINK_DAYS*864e5).toISOString(),replaced:open.length});
+    }
+
+    // ---------------------------------------------------------- boleto (V19.3)
+    // Um boleto do Mercado Pago (bolbradesco) com vencimento de até 30 dias. A baixa usa o mesmo caminho do link.
+    if(action==='boleto'){
+      const value=Math.round(Number(b.value)*100)/100,orderNo=String(b.orderNo||'').replace(/\D/g,'').slice(0,12),py=b.payer||{};
+      if(!(value>0)||!orderNo)return error('Informe pedido e valor.');
+      const doc=String(py.document||'').replace(/\D/g,''),cep=String(py.zip||'').replace(/\D/g,''),uf=String(py.uf||'').trim().toUpperCase();
+      const name=String(py.name||'').trim().replace(/\s+/g,' '),email=String(py.email||'').trim();
+      const miss=[];if(name.length<3)miss.push('nome');if(!(doc.length===11||doc.length===14))miss.push('CPF/CNPJ');if(!/^\S+@\S+\.\S+$/.test(email))miss.push('e-mail');
+      if(cep.length!==8)miss.push('CEP');if(!String(py.street||'').trim())miss.push('rua');if(!String(py.neighborhood||'').trim())miss.push('bairro');if(!String(py.city||'').trim())miss.push('cidade');if(!/^[A-Z]{2}$/.test(uf))miss.push('UF');
+      if(miss.length)return error('Para emitir o boleto falta: '+miss.join(', ')+'.');
+      const due=String(b.dueDate||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(due))return error('Informe o vencimento.');
+      const now=Date.now(),dueMs=Date.parse(due+'T23:59:59-03:00');
+      if(dueMs<now+20*3600e3)return error('O vencimento precisa ser a partir de amanhã.');
+      if(dueMs>now+31*864e5)return error('O Mercado Pago aceita boleto com vencimento de até 30 dias.');
+      // Não passar de 30 dias da emissão (limite do MP): se cair no 30º dia, vence no mesmo horário da emissão.
+      const exp=Math.min(dueMs,now+30*864e5-10*60e3);
+      // Boletos anteriores ainda em aberto do mesmo pedido são cancelados (evita pagamento em dobro).
+      const open=(await env.DB.prepare("SELECT id,preference_id FROM ni_mp_links WHERE order_no=? AND status='ABERTO' AND preference_id LIKE 'BOLETO:%'").bind(orderNo).all()).results;
+      for(const l of open){await expirePreference(env,l.preference_id);await env.DB.prepare("UPDATE ni_mp_links SET status='SUBSTITUÍDO' WHERE id=?").bind(l.id).run()}
+      const id=crypto.randomUUID(),parts=name.split(' ');
+      const body={transaction_amount:value,description:`Pedido ${orderNo.padStart(6,'0')} • Nova Imagem Cortinas`,payment_method_id:'bolbradesco',
+        date_of_expiration:brIso(exp).replace(/\.\d{3}-03:00$/,'.000-03:00'),external_reference:`PEDIDO-${orderNo}-${id}`,notification_url:`${url.origin}/api/mercadopago?action=webhook`,
+        statement_descriptor:'NOVA IMAGEM',metadata:{pedido:orderNo,criado_por:u.username,link_id:id,tipo:'boleto'},
+        payer:{email,first_name:doc.length===14?name:parts[0],last_name:doc.length===14?'.':(parts.slice(1).join(' ')||'.'),identification:{type:doc.length===14?'CNPJ':'CPF',number:doc},
+          address:{zip_code:cep,street_name:String(py.street).trim().slice(0,120),street_number:String(py.number||'S/N').trim().slice(0,20)||'S/N',neighborhood:String(py.neighborhood).trim().slice(0,80),city:String(py.city).trim().slice(0,80),federal_unit:uf}}};
+      const d=await mp(env,'/v1/payments',{method:'POST',body:JSON.stringify(body),headers:{'X-Idempotency-Key':id}});
+      const pageUrl=d.transaction_details?.external_resource_url||d.point_of_interaction?.transaction_data?.ticket_url||'';
+      const line=d.transaction_details?.digitable_line||d.barcode?.content||'';
+      try{await env.DB.prepare('ALTER TABLE ni_mp_links ADD COLUMN barcode TEXT').run()}catch(_){}
+      await env.DB.prepare('INSERT INTO ni_mp_links(id,order_no,client,amount,installments,preference_id,url,status,created_by,created_at,expires_at,barcode) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(id,orderNo,name.slice(0,120),C(value),1,'BOLETO:'+d.id,pageUrl,'ABERTO',u.username,new Date(now).toISOString(),new Date(exp).toISOString(),line).run();
+      return json({ok:true,linkId:id,paymentId:d.id,url:pageUrl,barcode:line,expiresAt:new Date(exp).toISOString(),replaced:open.length,status:d.status});
     }
 
     // ---------------------------------------------------------- encerrar link

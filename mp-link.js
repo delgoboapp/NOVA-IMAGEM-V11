@@ -10,7 +10,7 @@
    ========================================================================== */
 (function(){
 'use strict';
-const VERSION='V19.2.0';
+const VERSION='V19.3.0';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BR=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -49,7 +49,7 @@ function linkStatusBadge(rec){
 /* --------------------------------------------------- criar link no servidor */
 async function createLink(o,value,installments){
   const d=await api('mercadopago?action=link',{method:'POST',body:JSON.stringify({orderNo:o.numero,client:o.client||'',value,installments})});
-  o.paymentLinks=(o.paymentLinks||[]).map(l=>l.status==='ABERTO'?{...l,status:'SUBSTITUÍDO'}:l);
+  o.paymentLinks=(o.paymentLinks||[]).map(l=>l.status==='ABERTO'&&l.kind!=='boleto'?{...l,status:'SUBSTITUÍDO'}:l);
   const rec={id:d.linkId,preferenceId:d.id||'',url:d.url,value,installments,client:o.client||'',status:'ABERTO',createdAt:new Date().toISOString(),createdBy:currentUsername(),expiresAt:d.expiresAt};
   o.paymentLinks.push(rec);
   try{addOrderEvent(o,'LINK DE PAGAMENTO',`${BR(value)} • ${installments}x • Mercado Pago • válido até ${fmtDT(d.expiresAt)}`)}catch(_){}
@@ -120,7 +120,7 @@ if(typeof convertQuote==='function'){
 /* ---------------------------------- 2) Inserir pagamento: quadro do link MP */
 function payLinkBox(o){
   if(!$('paySave')||$('mpPayLink'))return;
-  const due=cardDue(o),links=(o.paymentLinks||[]).filter(l=>l.url).slice().reverse();
+  const due=cardDue(o),links=(o.paymentLinks||[]).filter(l=>l.url&&l.kind!=='boleto').slice().reverse();
   const open=links.find(l=>l.status==='ABERTO'&&!(l.expiresAt&&Date.parse(l.expiresAt)<Date.now()));
   const box=document.createElement('div');box.id='mpPayLink';
   box.style.cssText='margin:14px 0;padding:12px;border:1px solid #cde3df;border-radius:10px;background:#f3faf8';
@@ -178,14 +178,14 @@ async function sync(force){
       if(p.status==='APPROVED'&&!already){
         const value=r2(p.gross);if(!(value>0))continue;
         o.payments=o.payments||[];
-        o.payments.push({id:'mp-'+p.payment_id,mpPaymentId:String(p.payment_id),mpLinkId:p.link_id,value,date:p.local_date||today(),method:'CARTÃO • LINK MERCADO PAGO',
-          notes:`${p.installments||1}x • taxa MP ${BR(p.fee)} • líquido ${BR(p.net)}`,by:'MERCADO PAGO',at:new Date().toISOString(),cashAccount:ACCOUNT,mpNet:p.net,mpFee:p.fee});
+        o.payments.push({id:'mp-'+p.payment_id,mpPaymentId:String(p.payment_id),mpLinkId:p.link_id,value,date:p.local_date||today(),method:/^ticket/.test(p.method||'')?'BOLETO • MERCADO PAGO':'CARTÃO • LINK MERCADO PAGO',
+          notes:`${/^ticket/.test(p.method||'')?'boleto':(p.installments||1)+'x'} • taxa MP ${BR(p.fee)} • líquido ${BR(p.net)}`,by:'MERCADO PAGO',at:new Date().toISOString(),cashAccount:ACCOUNT,mpNet:p.net,mpFee:p.fee});
         const l=(o.paymentLinks||[]).find(x=>x.id===p.link_id);if(l)l.status='PAGO';
-        try{addOrderEvent(o,'RECEBIMENTO REGISTRADO',`${BR(value)} • cartão ${p.installments||1}x • link Mercado Pago • líquido ${BR(p.net)} em ${ACCOUNT}`)}catch(_){}
+        try{addOrderEvent(o,'RECEBIMENTO REGISTRADO',`${BR(value)} • ${/^ticket/.test(p.method||'')?'boleto':'cartão '+(p.installments||1)+'x • link'} Mercado Pago • líquido ${BR(p.net)} em ${ACCOUNT}`)}catch(_){}
         try{audit('FINANCEIRO','RECEBIMENTO AUTOMÁTICO',`PEDIDO ${o.numero}`,`Mercado Pago ${p.payment_id} • cliente ${BR(value)} • taxa ${BR(p.fee)} • líquido ${BR(p.net)}`)}catch(_){}
         // Confere se a taxa real cobriu o preço à vista.
         const plan=o.paymentPlan||{};
-        if(plan.cardAmount&&Math.abs(Number(plan.cardAmount)-value)<0.02){
+        if(!/^ticket/.test(p.method||'')&&plan.cardAmount&&Math.abs(Number(plan.cardAmount)-value)<0.02){
           const expectedNet=r2(Number(plan.cardAmount)-Number(plan.cardFeeAmount||0));
           if(p.net+0.009<expectedNet){
             const msg=`Pedido ${pad(o.numero)}: o Mercado Pago cobrou ${BR(p.fee)} de taxa; a tabela previa ${BR(plan.cardFeeAmount)}. A loja recebeu ${BR(p.net)} (esperado ${BR(expectedNet)}). Confira as TAXAS DE PARCELAMENTO.`;
@@ -193,7 +193,7 @@ async function sync(force){
             notify(msg);
           }
         }
-        notify(`💳 Pagamento aprovado no Mercado Pago: pedido ${pad(o.numero)} • ${E(o.client||'')} • ${BR(value)}`);
+        notify(`${/^ticket/.test(p.method||'')?'🧾 Boleto pago':'💳 Pagamento aprovado'} no Mercado Pago: pedido ${pad(o.numero)} • ${E(o.client||'')} • ${BR(value)}`);
         changed=true;
       }
       if(already&&['REFUNDED','CHARGED_BACK','CANCELLED'].includes(p.status)&&!already.mpReversalFlag){

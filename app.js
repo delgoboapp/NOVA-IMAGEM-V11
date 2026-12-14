@@ -4032,7 +4032,7 @@ function payrollRows(competence){const h=hrData(),rows=[];for(const e of h.emplo
   // CONVERSÃO SEGURA + CHECKLIST
   const oldConvertQuote1263=convertQuote;
   function address1263(q){return [[q.street,q.number].filter(Boolean).join(', '),q.complement,q.neighborhood,q.cep?`CEP ${q.cep}`:''].filter(Boolean).join(' • ')||q.address||'-'}
-  function condition1263(cond,installments){if(cond==='cash')return 'À VISTA (PIX/DINHEIRO)';if(/^card(?:[1-9]|1[0-8])$/.test(cond)){const n=Number(cond.slice(4));return n===1?'CRÉDITO À VISTA':`CRÉDITO ${n}X`;}if(cond==='p4')return 'EM ATÉ 4X';if(cond==='p18')return '18X';if(cond==='custom')return `OUTRO • ${Math.max(1,Number(installments||1))} parcela(s)`;return cond||'-'}
+  function condition1263(cond,installments){if(cond==='cash')return 'À VISTA (PIX/DINHEIRO)';if(cond==='boleto')return 'BOLETO NA ENTREGA (30 DIAS)';if(/^card(?:[1-9]|1[0-8])$/.test(cond)){const n=Number(cond.slice(4));return n===1?'CRÉDITO À VISTA':`CRÉDITO ${n}X`;}if(cond==='p4')return 'EM ATÉ 4X';if(cond==='p18')return '18X';if(cond==='custom')return `OUTRO • ${Math.max(1,Number(installments||1))} parcela(s)`;return cond||'-'}
   function envSummary1263(e){
     const details=[];details.push(e.model==='COMPLETE'?'Cortina completa':e.model==='LINING'?'Apenas forro':'Apenas acabamento');
     if(e.finish)details.push(`Acabamento: ${e.finish}${e.finishColor?' / '+e.finishColor:''}${e.finishPleat?' / '+e.finishPleat+' '+(e.finishGather||'')+':1':''}`);
