@@ -177,9 +177,9 @@ export async function onRequest({env,request}){
       const due=String(b.dueDate||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(due))return error('Informe o vencimento.');
       const now=Date.now(),dueMs=Date.parse(due+'T23:59:59-03:00');
       if(dueMs<now+20*3600e3)return error('O vencimento precisa ser a partir de amanhã.');
-      if(dueMs>now+31*864e5)return error('O Mercado Pago aceita boleto com vencimento de até 30 dias.');
-      // Não passar de 30 dias da emissão (limite do MP): se cair no 30º dia, vence no mesmo horário da emissão.
-      const exp=Math.min(dueMs,now+30*864e5-10*60e3);
+      if(dueMs>now+30*864e5)return error('O Mercado Pago aceita boleto com vencimento de até 29 dias.');
+      // Limite real do MP: no máximo 29 dias da emissão. Se a data escolhida passar disso, vence no 29º dia, no horário da emissão.
+      const exp=Math.min(dueMs,now+29*864e5-10*60e3);
       // Boletos anteriores ainda em aberto do mesmo pedido são cancelados (evita pagamento em dobro).
       const open=(await env.DB.prepare("SELECT id,preference_id FROM ni_mp_links WHERE order_no=? AND status='ABERTO' AND preference_id LIKE 'BOLETO:%'").bind(orderNo).all()).results;
       for(const l of open){await expirePreference(env,l.preference_id);await env.DB.prepare("UPDATE ni_mp_links SET status='SUBSTITUÍDO' WHERE id=?").bind(l.id).run()}
@@ -203,6 +203,15 @@ export async function onRequest({env,request}){
       const l=await env.DB.prepare('SELECT * FROM ni_mp_links WHERE id=?').bind(String(b.linkId||'')).first();
       if(!l)return error('Link não encontrado',404);
       if(l.status!=='ABERTO')return error('Este link não está em aberto ('+l.status+').',409);
+      if(String(l.preference_id||'').startsWith('BOLETO:')){
+        // Boleto: confere no MP antes; pago não se cancela, e erro do MP aparece para o usuário.
+        const pid=String(l.preference_id).slice(7),p=await mp(env,'/v1/payments/'+pid);
+        if(p.status==='approved'){await processPayment(env,p);return error('Este boleto já foi pago — não dá para cancelar. A baixa foi registrada no pedido.',409)}
+        if(p.status==='pending'||p.status==='in_process')await mp(env,'/v1/payments/'+pid,{method:'PUT',body:JSON.stringify({status:'cancelled'})});
+        await env.DB.prepare("UPDATE ni_mp_links SET status='CANCELADO' WHERE id=?").bind(l.id).run();
+        try{await env.DB.prepare('INSERT INTO ni_finance_audit(at,person,action,account_id,detail) VALUES(?,?,?,?,?)').bind(new Date().toISOString(),u.username,'CANCELAR BOLETO','MERCADO PAGO - NOVA IMAGEM',`Pedido ${l.order_no} • boleto ${pid} • R$ ${(l.amount/100).toFixed(2)}`).run()}catch(_){}
+        return json({ok:true});
+      }
       await expirePreference(env,l.preference_id);
       await env.DB.prepare("UPDATE ni_mp_links SET status='CANCELADO' WHERE id=?").bind(l.id).run();
       return json({ok:true});

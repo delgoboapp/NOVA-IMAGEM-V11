@@ -11,7 +11,7 @@ function conditionForm(o){const cash=round(o);const cond=el('convCond').value,mi
  const due=mixed?el('convEntryWhen').value:'',payLabel=mixed?'ENTRADA PIX/DINHEIRO + CRÉDITO '+n+'X':cond==='cash'?'À VISTA — PIX/DINHEIRO':boleto?'BOLETO NA ENTREGA (30 DIAS)':n===1?'CRÉDITO À VISTA':`CRÉDITO ${n}X`;
  return {cash,entry,principal,card,boleto:bol,total,fee,r,n,due,cond,payLabel};}
 function amountParts(total,n){const cents=cent(total),q=Math.floor(cents/n),remainder=cents-q*n;return Array.from({length:n},(_,i)=>(q+(i===n-1?remainder:0))/100)}
-function lines(plan){if(plan.cond==='boleto')return `Valor total contratado: ${money(plan.total)}, pago por boleto bancário em parcela única, emitido na entrega/instalação, com vencimento em 30 dias.`;if(!plan.n)return `Valor total contratado: ${money(plan.total)}, à vista por PIX/dinheiro.`;
+function lines(plan){if(plan.cond==='boleto')return `Valor total contratado: ${money(plan.total)}, pago por boleto bancário em parcela única, emitido na entrega/instalação, com vencimento em até 30 dias.`;if(!plan.n)return `Valor total contratado: ${money(plan.total)}, à vista por PIX/dinheiro.`;
  const parts=amountParts(plan.card,plan.n),same=parts.every(x=>x===parts[0]),str=same?`${plan.n} parcela(s) de ${money(parts[0])}`:`${plan.n-1} parcela(s) de ${money(parts[0])} e uma última de ${money(parts[parts.length-1])}`;
  if(plan.entry){return `Valor total contratado: ${money(plan.total)}. Entrada de ${money(plan.entry)} via PIX/dinheiro, ${plan.due==='delivery'?'na entrega/instalação':'no ato da contratação'}, e saldo de ${money(plan.card)} por cartão de crédito, em ${str}.`}
  return `Valor total contratado: ${money(plan.total)}, pago por cartão de crédito em ${str}.`}
