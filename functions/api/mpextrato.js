@@ -36,7 +36,7 @@ async function mp(env,path,init={},raw=false){
   const r=await fetch(MP+path,{...init,headers:{Authorization:'Bearer '+env.MP_ACCESS_TOKEN,'Content-Type':'application/json',...(init.headers||{})}});
   if(raw)return r;
   const text=await r.text();let d={};try{d=text?JSON.parse(text):{}}catch{d={raw:text}}
-  if(!r.ok){const e=Error('Mercado Pago: '+(d.message||d.error||('HTTP '+r.status)));e.status=r.status;throw e}
+  if(!r.ok){const e=Error(`Mercado Pago (${init.method||'GET'} ${path.split('?')[0]} → HTTP ${r.status}): `+(d.message||d.error||String(text).slice(0,200)||'sem detalhe'));e.status=r.status;e.detail=d.cause?JSON.stringify(d.cause).slice(0,300):'';throw e}
   return {status:r.status,data:d};
 }
 async function ensureConfig(env){
@@ -186,14 +186,14 @@ async function classify(env,u,b){
 }
 
 export async function onRequest({env,request}){
+  try{
   const u=await verifyToken(env,request);if(!u)return error('Sessão inválida',401);
   if(u.role!=='gestor')return error('Acesso restrito a gestores',403);
   const url=new URL(request.url),action=url.searchParams.get('action')||'status';
-  try{
     await setup(env);
     if(action==='status')return json(await status(env));
     if(request.method!=='POST')return error('Método não permitido',405);
-    if(!env.MP_ACCESS_TOKEN)return error('Integração não configurada: falta MP_ACCESS_TOKEN no Cloudflare.',501);
+    if(!env.MP_ACCESS_TOKEN)return error('Integração não configurada: falta MP_ACCESS_TOKEN no Cloudflare.',424);
     let b={};try{b=await request.json()}catch{}
     if(action==='start'){
       let cutoff=await getState(env,'cutoff');
@@ -209,11 +209,12 @@ export async function onRequest({env,request}){
       const begin=new Date(Math.max(Date.parse(cutoff),last?Date.parse(last)-2*864e5:0)).toISOString().replace(/\.\d{3}Z$/,'Z');
       const end=new Date(Date.now()-60e3).toISOString().replace(/\.\d{3}Z$/,'Z');
       const r=await mp(env,'/v1/account/release_report',{method:'POST',body:JSON.stringify({begin_date:begin,end_date:end})});
-      if(r.status===203)return error('O Mercado Pago não aceitou gerar o relatório agora. Tente de novo em alguns minutos.',503);
+      if(r.status===203)return error('O Mercado Pago não aceitou gerar o relatório agora. Tente de novo em alguns minutos.',424);
       const res=await env.DB.prepare('INSERT INTO ni_mp_reports(begin_date,end_date,requested_at,requested_by,status) VALUES(?,?,?,?,?)').bind(begin,end,new Date().toISOString(),u.username,'SOLICITADO').run();
       return json({ok:true,reportId:res.meta?.last_row_id,begin,end});
     }
     if(action==='check')return json({ok:true,...await checkReports(env),...await status(env)});
+    if(action==='diag')return json(await diag(env));
     if(action==='classify')return await classify(env,u,b);
     if(action==='reset-cutoff'){
       const n=await env.DB.prepare('SELECT COUNT(*) n FROM ni_mp_extrato').first();
@@ -222,5 +223,22 @@ export async function onRequest({env,request}){
       await env.DB.prepare("DELETE FROM ni_mp_reports").run();return json({ok:true});
     }
     return error('Ação inválida',404);
-  }catch(e){console.error('mpextrato',e);return error(e.message||'Erro no extrato do Mercado Pago',502)}
+  }catch(e){console.error('mpextrato',e);return error((e.message||'Erro no extrato do Mercado Pago')+(e.detail?' • '+e.detail:''),424)}
+}
+
+// Diagnóstico passo a passo (botão TESTAR CONEXÃO): mostra exatamente o que o Mercado Pago respondeu.
+async function diag(env){
+  const steps=[];
+  const step=async(name,path,init)=>{
+    try{const r=await fetch(MP+path,{...(init||{}),headers:{Authorization:'Bearer '+env.MP_ACCESS_TOKEN,'Content-Type':'application/json'}});
+      const t=(await r.text()).slice(0,400);steps.push({name,status:r.status,ok:r.ok,body:t});return r}
+    catch(e){steps.push({name,status:0,ok:false,body:String(e.message||e)});return null}
+  };
+  const tok=String(env.MP_ACCESS_TOKEN||'');
+  steps.push({name:'Token no Cloudflare',ok:!!tok,status:tok?200:0,body:tok?`cadastrado (${tok.slice(0,8)}…, ${tok.length} caracteres)${tok.startsWith('APP_USR-')?'':' — ATENÇÃO: não começa com APP_USR- (é o token de produção?)'}`:'MP_ACCESS_TOKEN não encontrado'});
+  if(!tok)return {steps};
+  await step('Conta do token (users/me)','/users/me');
+  await step('Configuração do relatório (GET)','/v1/account/release_report/config');
+  await step('Lista de relatórios','/v1/account/release_report/list');
+  return {steps,reports:(await env.DB.prepare('SELECT id,begin_date,end_date,status,error FROM ni_mp_reports ORDER BY id DESC LIMIT 5').all()).results};
 }

@@ -130,7 +130,7 @@ export async function onRequest({env,request}){
 
     const u=await verifyToken(env,request);if(!u)return error('Sessão inválida',401);
     if(request.method!=='POST')return error('Método não permitido',405);
-    if(!env.MP_ACCESS_TOKEN)return error('Integração não configurada: falta MP_ACCESS_TOKEN no Cloudflare.',501);
+    if(!env.MP_ACCESS_TOKEN)return error('Integração não configurada: falta MP_ACCESS_TOKEN no Cloudflare.',424);
     await setup(env);
     let b={};try{b=await request.json()}catch{}
 
@@ -192,6 +192,6 @@ export async function onRequest({env,request}){
     return error('Ação inválida',404);
   }catch(e){
     console.error('mercadopago',e);
-    return error(e.message||'Erro no Mercado Pago',502);
+    return error(e.message||'Erro no Mercado Pago',424);
   }
 }

@@ -9,7 +9,7 @@
    ========================================================================== */
 (function(){
 'use strict';
-const VERSION='V19.2.0';
+const VERSION='V19.2.1';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BR=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -18,7 +18,15 @@ const fDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||''));return m?
 const fDT=s=>{try{return new Date(s).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}catch(_){return s||'-'}};
 const ACCOUNT='MERCADO PAGO - NOVA IMAGEM';
 const gestor=()=>{try{return isGestor()}catch(_){return false}};
-const call=(action,body)=>api('mpextrato?action='+action,body===undefined?{}:{method:'POST',body:JSON.stringify(body)});
+// Chamada própria: mostra o motivo real do erro (status HTTP e começo da resposta), em vez de "falha na comunicação".
+async function call(action,body){
+  let r,text='';
+  try{r=await fetch('/api/mpextrato?action='+action,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});text=await r.text()}
+  catch(e){throw Error('Sem conexão com o servidor ('+e.message+')')}
+  let j=null;try{j=JSON.parse(text)}catch(_){}
+  if(!r.ok||!j){const raw=String(text||'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,300);throw Error((j&&j.error)||`HTTP ${r.status} do servidor${raw?': '+raw:''}`)}
+  return j;
+}
 
 const DESC={payment:'Venda / recebimento',refund:'Estorno de venda',chargeback:'Contestação (chargeback)',dispute:'Disputa',payout:'Saque / transferência para banco',
   credit_payment:'Pagamento de crédito MP',shipping:'Frete',fee_release_in_advance:'Taxa de antecipação',money_transfer:'Transferência / Pix',
@@ -69,7 +77,8 @@ function render(){
   ${diff&&Math.abs(diff)>=0.01?`<p class="notice">Os saldos não batem por ${BR(diff)}. ${firstImported?.initial_balance!=null?`No início da importação (${fDT(firstImported.begin_date)}) o Mercado Pago tinha ${BR(firstImported.initial_balance)}. `:''}Se a diferença vem de antes da data de início, use <b>ACERTAR SALDO</b> (fica registrado na auditoria).</p><button class="btn secondary" id="mpxAdjust">ACERTAR SALDO PARA ${BR(st.mpBalance)}</button>`:''}
   <p class="muted" style="margin-top:10px">Importando desde ${fDate(st.cutoff&&new Date(Date.parse(st.cutoff)-3*3600e3).toISOString())} • última atualização: ${lastRep?fDT(lastRep.imported_at||lastRep.requested_at)+' ('+E(lastRep.status)+(lastRep.status==='IMPORTADO'?`, ${lastRep.new_rows||0} novo(s)`:'')+')':'nenhuma'}
   ${lastRep?.status==='FALHOU'?`<br><b style="color:#c0392b">Falhou: ${E(lastRep.error||'')}</b>`:''}</p>
-  <div class="actions"><button class="btn primary" id="mpxNow" ${waiting?'disabled':''}>${waiting?'AGUARDANDO O MERCADO PAGO...':'ATUALIZAR AGORA'}</button></div>
+  <div class="actions"><button class="btn primary" id="mpxNow" ${waiting?'disabled':''}>${waiting?'AGUARDANDO O MERCADO PAGO...':'ATUALIZAR AGORA'}</button><button class="btn ghost" id="mpxDiag">TESTAR CONEXÃO</button></div>
+  <div id="mpxDiagOut"></div>
   ${waiting?'<p class="muted">O Mercado Pago leva de alguns segundos a alguns minutos pra gerar o relatório. Pode fechar esta janela: o sistema confere sozinho e avisa quando importar.</p>':''}
   <div class="card-title" style="margin-top:14px">A CLASSIFICAR (${open.length})</div>
   ${open.length?`<div class="table-wrap"><table class="table"><tr><th>Data</th><th>Movimento</th><th>Detalhe</th><th style="text-align:right">Valor</th><th></th></tr>
@@ -79,6 +88,7 @@ function render(){
     <td><button class="btn secondary" data-mpx-class="${E(r.id)}">CLASSIFICAR</button></td></tr>`}).join('')}</table></div>`:'<p class="muted">Nada pendente. 👍</p>'}
   ${(st.recent||[]).length?`<details style="margin-top:10px"><summary>Últimos classificados (${st.recent.length})</summary><table class="table" style="margin-top:6px"><tr><th>Data</th><th>Movimento</th><th>Classificado como</th><th style="text-align:right">Valor</th></tr>${st.recent.map(r=>`<tr><td>${fDate(r.local_date)}</td><td>${E(descLabel(r.description))}</td><td>${E(r.status==='AUTO_LINK'?'Link de pagamento (automático)':(([...TYPES_IN,...TYPES_OUT].find(t=>t[0]===r.category)||[,r.category])[1]))}${r.order_no?' • pedido '+pad(r.order_no):''}${r.note?' • '+E(r.note):''}</td><td style="text-align:right">${r.credit>0?'+ '+BR(r.gross):'− '+BR(r.debit)}</td></tr>`).join('')}</table></details>`:''}`;
   if($('mpxNow'))$('mpxNow').onclick=()=>start();
+  if($('mpxDiag'))$('mpxDiag').onclick=diag;
   if($('mpxAdjust'))$('mpxAdjust').onclick=()=>adjust(st);
   body.querySelectorAll('[data-mpx-class]').forEach(b=>b.onclick=()=>classifyForm((st.open||[]).find(r=>r.id===b.dataset.mpxClass)));
 }
@@ -103,6 +113,13 @@ function poll(){
     }catch(e){if(tries>30){clearInterval(polling);polling=null}}
   },60000);
   setTimeout(async()=>{try{last=await call('check',{});if($('mpxNow'))render();else ensureButton()}catch(_){}},15000);
+}
+async function diag(){
+  const out=$('mpxDiagOut');if(!out)return;out.innerHTML='<p class="muted">Testando...</p>';
+  try{
+    const d=await call('diag',{});
+    out.innerHTML=`<div class="table-wrap" style="margin-top:8px"><table class="table"><tr><th>Teste</th><th>Resultado</th></tr>${(d.steps||[]).map(x=>`<tr><td>${x.ok?'✅':'❌'} ${E(x.name)}</td><td style="font-size:12px;word-break:break-all">${x.status?'HTTP '+x.status+' • ':''}${E(x.body)}</td></tr>`).join('')}${(d.reports||[]).map(r=>`<tr><td>Pedido de relatório #${r.id}</td><td style="font-size:12px">${E(r.status)} • ${E(r.begin_date)} → ${E(r.end_date)}${r.error?' • '+E(r.error):''}</td></tr>`).join('')}</table></div><p class="muted">Tire um print desta tabela se algo estiver com ❌.</p>`;
+  }catch(e){out.innerHTML=`<p class="notice">Teste falhou: ${E(e.message)}</p>`}
 }
 async function adjust(st){
   const reason=prompt(`Acertar o saldo da conta ${ACCOUNT} de ${BR(st.systemBalance)} para ${BR(st.mpBalance)}.\n\nJustificativa (mín. 10 letras):`,'Saldo inicial conforme extrato do Mercado Pago');
