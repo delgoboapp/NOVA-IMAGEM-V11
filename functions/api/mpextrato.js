@@ -11,7 +11,9 @@ const MP='https://api.mercadopago.com';
 const ACCOUNT='MERCADO PAGO - NOVA IMAGEM';
 const error=(m,s=400)=>json({error:m},s);
 const COLUMNS=['DATE','SOURCE_ID','EXTERNAL_REFERENCE','RECORD_TYPE','DESCRIPTION','NET_CREDIT_AMOUNT','NET_DEBIT_AMOUNT','GROSS_AMOUNT','MP_FEE_AMOUNT','FINANCING_FEE_AMOUNT','TAXES_AMOUNT','INSTALLMENTS','PAYMENT_METHOD','PAYMENT_METHOD_TYPE','POS_NAME','STORE_NAME','OPERATION_TAGS','BALANCE_AMOUNT','PAYOUT_BANK_ACCOUNT_NUMBER','TRANSACTION_DATE'];
-const CONFIG={file_name_prefix:'ni-liberacoes',columns:COLUMNS.map(key=>({key})),separator:';',display_timezone:'GMT-03',report_translation:'en',include_withdrawal_at_end:false,check_available_balance:false,compensate_detail:true,frequency:{hour:6,type:'daily',value:1}};
+const CONFIG={file_name_prefix:'ni-liberacoes',columns:COLUMNS.map(key=>({key})),separator:';',display_timezone:'GMT-03',report_translation:'en',include_withdrawal_at_end:false,execute_after_withdrawal:false,check_available_balance:false,compensate_detail:true,frequency:{hour:6,type:'daily',value:1}};
+// Se o MP recusar alguma coluna, tenta de novo só com as essenciais.
+const BASIC=['DATE','SOURCE_ID','EXTERNAL_REFERENCE','RECORD_TYPE','DESCRIPTION','NET_CREDIT_AMOUNT','NET_DEBIT_AMOUNT','GROSS_AMOUNT','MP_FEE_AMOUNT','INSTALLMENTS','PAYMENT_METHOD','PAYMENT_METHOD_TYPE','BALANCE_AMOUNT'];
 
 async function setup(env){
   if(!env.DB)throw Error('Binding DB ausente');
@@ -43,7 +45,12 @@ async function ensureConfig(env){
   if(await getState(env,'config_ok')==='3')return;
   let exists=true;
   try{await mp(env,'/v1/account/release_report/config')}catch(e){if(e.status===404)exists=false;else throw e}
-  await mp(env,'/v1/account/release_report/config',{method:exists?'PUT':'POST',body:JSON.stringify(CONFIG)});
+  const send=cfg=>mp(env,'/v1/account/release_report/config',{method:exists?'PUT':'POST',body:JSON.stringify(cfg)});
+  try{await send(CONFIG)}
+  catch(e){
+    if(!/column/i.test(e.message))throw e;
+    await send({...CONFIG,columns:BASIC.map(key=>({key}))});
+  }
   await setState(env,'config_ok','3');
 }
 
