@@ -1,4 +1,4 @@
-// V19.1.0 — Link de pagamento do Mercado Pago (Checkout Pro) com baixa automática.
+// V19.1.0 — Link de pagamento do Mercado Pago (Checkout Pro) com baixa automática. V19.2.0: integra com o extrato (mpextrato.js).
 // Variáveis no Cloudflare (Settings › Variables and secrets, tipo Secret):
 //   MP_ACCESS_TOKEN    → Access Token de PRODUÇÃO (APP_USR-...)
 //   MP_WEBHOOK_SECRET  → assinatura secreta dos Webhooks (opcional, recomendado)
@@ -65,6 +65,18 @@ async function processPayment(env,p){
   if(status==='APPROVED'&&!(prev&&prev.booked)){
     const day=brDate(p.date_approved),who='MERCADO PAGO',ref='NI-MP:'+pid;
     const desc=`Pedido ${orderNo} • link Mercado Pago • ${Number(p.installments||1)}x • pagamento ${pid}`;
+    // V19.2: se o extrato do MP (mpextrato.js) já importou este pagamento, só reaproveita o lançamento.
+    let ex=null;try{ex=await env.DB.prepare("SELECT id FROM ni_mp_extrato WHERE source_id=? AND description='payment' AND status IN ('PENDENTE','A_CONCILIAR')").bind(pid).first()}catch(_){}
+    if(ex){
+      await env.DB.batch([
+        env.DB.prepare('UPDATE ni_movements SET kind=?,description=? WHERE reference=?').bind('RECEBIMENTO_PEDIDO',desc,'NI-MPX:'+ex.id),
+        env.DB.prepare("UPDATE ni_mp_extrato SET status='AUTO_LINK',order_no=?,classified_by='MERCADO PAGO',classified_at=? WHERE id=?").bind(orderNo,now,ex.id),
+        env.DB.prepare('UPDATE ni_mp_payments SET booked=1 WHERE payment_id=?').bind(pid),
+        env.DB.prepare("UPDATE ni_mp_links SET status='PAGO' WHERE id=?").bind(linkId)
+      ]);
+      await expirePreference(env,link.preference_id);
+      return {ok:true,status,reused:true};
+    }
     const ops=[env.DB.prepare('INSERT OR IGNORE INTO ni_movements VALUES(?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),ACCOUNT,gross,day,'RECEBIMENTO_PEDIDO',desc,who,ref,null,now)];
     if(fee>0)ops.push(env.DB.prepare('INSERT OR IGNORE INTO ni_movements VALUES(?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),ACCOUNT,-fee,day,'TAXA_CARTAO',`Taxa Mercado Pago • venda ${(gross/100).toFixed(2)} • recebido ${(net/100).toFixed(2)} • ${desc}`,who,'NI-MP-FEE:'+pid,ref,now));
     ops.push(env.DB.prepare('UPDATE ni_mp_payments SET booked=1 WHERE payment_id=?').bind(pid));

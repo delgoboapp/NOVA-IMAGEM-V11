@@ -10,7 +10,7 @@
    ========================================================================== */
 (function(){
 'use strict';
-const VERSION='V19.1.0';
+const VERSION='V19.2.0';
 const $=id=>document.getElementById(id);
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const BR=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
