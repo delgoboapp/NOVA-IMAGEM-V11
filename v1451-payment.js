@@ -1,11 +1,12 @@
-/* NOVA IMAGEM V14.5.1 — Conversão única, PIX + crédito, preço final e contrato. */
+/* NOVA IMAGEM V14.5.1 — Conversão única, PIX + crédito, preço final e contrato.
+   V19.1.0: valor do cartão arredondado PARA CIMA no centavo (a loja nunca recebe menos que o à vista). */
 (function(){'use strict';
 const el=id=>document.getElementById(id),cent=n=>Math.round((Number(n)||0)*100),round=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;
 const options='<option value="cash">À VISTA — PIX/DINHEIRO</option>'+Array.from({length:18},(_,i)=>`<option value="card${i+1}">${i?'CRÉDITO '+(i+1)+'X':'CRÉDITO À VISTA (1X)'}</option>`).join('')+'<option value="mixed">ENTRADA PIX/DINHEIRO + PARCELAMENTO</option>';
 function rate(n){const v=db.settings?.cardInstallmentRates?.[String(n)];if(v===undefined||v===null||v==='')throw Error('Taxa de '+n+'× não cadastrada. Gestor: configure TAXAS DE PARCELAMENTO.');const r=Number(v)/100;if(!Number.isFinite(r)||r<0||r>=1)throw Error('Taxa de parcelamento inválida.');return r}
 function conditionForm(o){const cash=round(o);const cond=el('convCond').value,mixed=cond==='mixed',entry=mixed?Number(el('convEntry').value):0,n=mixed?Number(el('convMixedInstallments').value):cond.startsWith('card')?Number(cond.slice(4)):0;
  if(!Number.isFinite(entry)||entry<0||entry>cash||(!Number.isInteger(n))||(mixed&&(!Number.isFinite(entry)||entry<=0||entry>=cash)))throw Error('Informe uma entrada maior que zero e menor que o valor à vista.');
- const principal=round(cash-entry),r=n?rate(n):0,card=n?round(principal/(1-r)):0,total=n?round(entry+card):cash,fee=n?round(card-principal):0;
+ const principal=round(cash-entry),r=n?rate(n):0,card=n?Math.ceil(cent(principal)/(1-r)-1e-6)/100:0,total=n?round(entry+card):cash,fee=n?round(card-principal):0;
  const due=mixed?el('convEntryWhen').value:'',payLabel=mixed?'ENTRADA PIX/DINHEIRO + CRÉDITO '+n+'X':cond==='cash'?'À VISTA — PIX/DINHEIRO':n===1?'CRÉDITO À VISTA':`CRÉDITO ${n}X`;
  return {cash,entry,principal,card,total,fee,r,n,due,cond,payLabel};}
 function amountParts(total,n){const cents=cent(total),q=Math.floor(cents/n),remainder=cents-q*n;return Array.from({length:n},(_,i)=>(q+(i===n-1?remainder:0))/100)}

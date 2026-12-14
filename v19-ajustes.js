@@ -297,14 +297,7 @@ function payLinkBox(o){
     }
   }
 }
-if(typeof openPayment==='function'){
-  const prevOpenPayment=openPayment;
-  openPayment=function(n){
-    const r=prevOpenPayment.apply(this,arguments);
-    try{const o=(db.orders||[]).find(x=>Number(x.numero)===Number(n));if(o)payLinkBox(o)}catch(err){console.warn('V19 link de pagamento',err)}
-    return r;
-  };
-}
+/* V19.1.0: o quadro do link no Inserir pagamento agora é montado por mp-link.js. */
 
 /* ------------------------------------------------------------- versão */
 try{companySettings().version=VERSION}catch(_){}

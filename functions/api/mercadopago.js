@@ -1,27 +1,185 @@
-// V19.0.0 — Link de pagamento do Mercado Pago (Checkout Pro).
-// Pré-pronto: só funciona depois de cadastrar MP_ACCESS_TOKEN nas variáveis do Cloudflare.
-// A baixa automática (webhook / sincronização diária) entra na próxima etapa.
+// V19.1.0 — Link de pagamento do Mercado Pago (Checkout Pro) com baixa automática.
+// Variáveis no Cloudflare (Settings › Variables and secrets, tipo Secret):
+//   MP_ACCESS_TOKEN    → Access Token de PRODUÇÃO (APP_USR-...)
+//   MP_WEBHOOK_SECRET  → assinatura secreta dos Webhooks (opcional, recomendado)
+// Ações:
+//   POST ?action=link     (logado)  cria o link do pedido
+//   POST ?action=webhook  (Mercado Pago) aviso de pagamento
+//   POST ?action=sync     (logado)  confere links em aberto no MP e devolve pagamentos aprovados
+//   POST ?action=cancel   (logado)  expira um link em aberto
+// O dinheiro aprovado é lançado direto nas tabelas do financeiro (conta MERCADO PAGO - NOVA IMAGEM):
+//   + valor pago pelo cliente (RECEBIMENTO_PEDIDO)  − taxa cobrada pelo MP (TAXA_CARTAO)  = líquido.
+// O pedido (bloco principal) é atualizado pelo navegador ao sincronizar, para não gerar conflito de gravação.
 import {verifyToken,json} from './_shared.js';
+
+const MP='https://api.mercadopago.com';
+const ACCOUNT='MERCADO PAGO - NOVA IMAGEM';
+const LINK_DAYS=7;
 const error=(message,status=400)=>json({error:message},status);
-export async function onRequest({env,request}){
-  const u=await verifyToken(env,request);if(!u)return error('Sessão inválida',401);
-  const url=new URL(request.url),action=url.searchParams.get('action')||'';
-  if(request.method!=='POST'||action!=='link')return error('Ação inválida',404);
-  if(!env.MP_ACCESS_TOKEN)return error('Integração não configurada: falta MP_ACCESS_TOKEN no Cloudflare.',501);
-  let b;try{b=await request.json()}catch{return error('Dados inválidos')}
-  const value=Math.round(Number(b.value)*100)/100,inst=Math.min(12,Math.max(1,Math.floor(Number(b.installments)||1)));
-  const orderNo=String(b.orderNo||'').replace(/\D/g,'').slice(0,12);
-  if(!(value>0)||!orderNo)return error('Informe pedido e valor.');
-  const pref={
-    items:[{id:'PEDIDO-'+orderNo,title:`Pedido ${orderNo.padStart(6,'0')} • Nova Imagem Cortinas`,quantity:1,unit_price:value,currency_id:'BRL'}],
-    payer:b.client?{name:String(b.client).slice(0,120)}:undefined,
-    payment_methods:{installments:inst},
-    external_reference:`PEDIDO-${orderNo}-${String(b.linkId||'').slice(0,40)}`,
-    statement_descriptor:'NOVA IMAGEM',
-    metadata:{pedido:orderNo,criado_por:u.username,link_id:String(b.linkId||'')}
-  };
-  const r=await fetch('https://api.mercadopago.com/checkout/preferences',{method:'POST',headers:{Authorization:'Bearer '+env.MP_ACCESS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(pref)});
+const C=v=>Math.round((Number(v)||0)*100);
+
+async function setup(env){
+  if(!env.DB)throw Error('Binding DB ausente');
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS ni_mp_links (id TEXT PRIMARY KEY,order_no TEXT NOT NULL,client TEXT,amount INTEGER NOT NULL,installments INTEGER NOT NULL,preference_id TEXT,url TEXT,status TEXT NOT NULL,created_by TEXT,created_at TEXT NOT NULL,expires_at TEXT)`),
+    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_ni_mp_links_order ON ni_mp_links(order_no)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS ni_mp_payments (payment_id TEXT PRIMARY KEY,link_id TEXT,order_no TEXT,status TEXT NOT NULL,gross INTEGER NOT NULL DEFAULT 0,net INTEGER NOT NULL DEFAULT 0,fee INTEGER NOT NULL DEFAULT 0,installments INTEGER,method TEXT,approved_at TEXT,local_date TEXT,booked INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)`),
+    // Mesmas tabelas do financeiro (finance.js): só garante que existem.
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS ni_accounts (id TEXT PRIMARY KEY,kind TEXT NOT NULL,opening INTEGER NOT NULL DEFAULT 0,opening_at TEXT,created_at TEXT NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS ni_movements (id TEXT PRIMARY KEY,account_id TEXT NOT NULL,amount INTEGER NOT NULL,date TEXT NOT NULL,kind TEXT NOT NULL,description TEXT NOT NULL,person TEXT NOT NULL,reference TEXT,transfer_id TEXT,created_at TEXT NOT NULL)'),
+    env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_ni_mov_reference ON ni_movements(reference) WHERE reference IS NOT NULL')
+  ]);
+  await env.DB.prepare('INSERT OR IGNORE INTO ni_accounts(id,kind,created_at) VALUES(?,?,?)').bind(ACCOUNT,'COMPANY',new Date().toISOString()).run();
+}
+
+async function mp(env,path,init={}){
+  const r=await fetch(MP+path,{...init,headers:{Authorization:'Bearer '+env.MP_ACCESS_TOKEN,'Content-Type':'application/json',...(init.headers||{})}});
   const d=await r.json().catch(()=>({}));
-  if(!r.ok)return error('Mercado Pago recusou: '+(d.message||d.error||('HTTP '+r.status)),502);
-  return json({ok:true,id:d.id,url:d.init_point});
+  if(!r.ok)throw Error('Mercado Pago: '+(d.message||d.error||('HTTP '+r.status)));
+  return d;
+}
+// Data/hora de Brasília no formato aceito pelo MP (2026-12-21T23:59:59.000-03:00)
+const brIso=ms=>new Date(ms-3*3600e3).toISOString().replace('Z','-03:00');
+const brDate=iso=>new Date(Date.parse(iso||new Date().toISOString())-3*3600e3).toISOString().slice(0,10);
+
+async function expirePreference(env,prefId){
+  if(!prefId)return;
+  try{await mp(env,'/checkout/preferences/'+encodeURIComponent(prefId),{method:'PUT',body:JSON.stringify({expires:true,expiration_date_to:brIso(Date.now()-60e3)})})}catch(e){console.warn('expirar link',e.message)}
+}
+
+// Registra um pagamento consultado na API do MP. Idempotente: pode ser chamado várias vezes.
+async function processPayment(env,p){
+  const m=/^PEDIDO-(\d+)-(.+)$/.exec(String(p?.external_reference||''));
+  if(!m)return {ignored:true};
+  const [,orderNo,linkId]=m,link=await env.DB.prepare('SELECT * FROM ni_mp_links WHERE id=?').bind(linkId).first();
+  if(!link)return {ignored:true};
+  const pid=String(p.id),now=new Date().toISOString(),status=String(p.status||'').toUpperCase();
+  const gross=C(p.transaction_amount);
+  let net=p.transaction_details?.net_received_amount!=null?C(p.transaction_details.net_received_amount):gross-(p.fee_details||[]).reduce((a,f)=>a+C(f.amount),0);
+  if(net>gross)net=gross;
+  const fee=gross-net,method=[p.payment_type_id,p.payment_method_id].filter(Boolean).join(' / ');
+  const prev=await env.DB.prepare('SELECT * FROM ni_mp_payments WHERE payment_id=?').bind(pid).first();
+  await env.DB.prepare(`INSERT INTO ni_mp_payments(payment_id,link_id,order_no,status,gross,net,fee,installments,method,approved_at,local_date,booked,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?)
+    ON CONFLICT(payment_id) DO UPDATE SET status=excluded.status,gross=excluded.gross,net=excluded.net,fee=excluded.fee,installments=excluded.installments,method=excluded.method,approved_at=COALESCE(excluded.approved_at,approved_at),local_date=COALESCE(excluded.local_date,local_date),updated_at=excluded.updated_at`)
+    .bind(pid,linkId,orderNo,status,gross,net,fee,Number(p.installments||0)||null,method,p.date_approved||null,p.date_approved?brDate(p.date_approved):null,now).run();
+  if(status==='APPROVED'&&!(prev&&prev.booked)){
+    const day=brDate(p.date_approved),who='MERCADO PAGO',ref='NI-MP:'+pid;
+    const desc=`Pedido ${orderNo} • link Mercado Pago • ${Number(p.installments||1)}x • pagamento ${pid}`;
+    const ops=[env.DB.prepare('INSERT OR IGNORE INTO ni_movements VALUES(?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),ACCOUNT,gross,day,'RECEBIMENTO_PEDIDO',desc,who,ref,null,now)];
+    if(fee>0)ops.push(env.DB.prepare('INSERT OR IGNORE INTO ni_movements VALUES(?,?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),ACCOUNT,-fee,day,'TAXA_CARTAO',`Taxa Mercado Pago • venda ${(gross/100).toFixed(2)} • recebido ${(net/100).toFixed(2)} • ${desc}`,who,'NI-MP-FEE:'+pid,ref,now));
+    ops.push(env.DB.prepare('UPDATE ni_mp_payments SET booked=1 WHERE payment_id=?').bind(pid));
+    ops.push(env.DB.prepare("UPDATE ni_mp_links SET status='PAGO' WHERE id=?").bind(linkId));
+    await env.DB.batch(ops);
+    // Link pago não pode ser pago de novo.
+    await expirePreference(env,link.preference_id);
+  }
+  return {ok:true,status};
+}
+
+async function validSignature(env,request,url){
+  if(!env.MP_WEBHOOK_SECRET)return true;
+  const sig=request.headers.get('x-signature')||'',reqId=request.headers.get('x-request-id')||'';
+  if(!sig)return true; // avisos antigos (IPN) não vêm assinados; a consulta na API garante a veracidade
+  const parts=Object.fromEntries(sig.split(',').map(s=>s.trim().split('=')));
+  const dataId=String(url.searchParams.get('data.id')||'').toLowerCase();
+  const manifest=`id:${dataId};request-id:${reqId};ts:${parts.ts};`;
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.MP_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const mac=new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(manifest)));
+  const hex=[...mac].map(b=>b.toString(16).padStart(2,'0')).join('');
+  return hex===parts.v1;
+}
+
+async function listForClient(env){
+  const since=new Date(Date.now()-150*864e5).toISOString();
+  const links=(await env.DB.prepare('SELECT id,order_no,amount,installments,url,status,created_by,created_at,expires_at FROM ni_mp_links WHERE created_at>=? ORDER BY created_at DESC LIMIT 500').bind(since).all()).results;
+  const payments=(await env.DB.prepare('SELECT payment_id,link_id,order_no,status,gross,net,fee,installments,method,approved_at,local_date FROM ni_mp_payments WHERE updated_at>=? ORDER BY updated_at DESC LIMIT 500').bind(since).all()).results;
+  return {
+    links:links.map(l=>({...l,amount:l.amount/100,expired:l.status==='ABERTO'&&l.expires_at&&Date.parse(l.expires_at)<Date.now()})),
+    payments:payments.map(p=>({...p,gross:p.gross/100,net:p.net/100,fee:p.fee/100}))
+  };
+}
+
+export async function onRequest({env,request}){
+  const url=new URL(request.url),action=url.searchParams.get('action')||'';
+  try{
+    // ---------------------------------------------------------- aviso do Mercado Pago
+    if(action==='webhook'){
+      if(!env.MP_ACCESS_TOKEN)return json({ok:true});
+      await setup(env);
+      if(!await validSignature(env,request,url))return error('Assinatura inválida',401);
+      let b={};try{b=await request.json()}catch{}
+      const type=b.type||b.topic||url.searchParams.get('type')||url.searchParams.get('topic')||'';
+      const id=b.data?.id||url.searchParams.get('data.id')||(type==='payment'?url.searchParams.get('id'):'');
+      if(type!=='payment'||!id)return json({ok:true,ignored:true});
+      // Nunca confia no conteúdo do aviso: busca o pagamento na API com o token da loja.
+      const p=await mp(env,'/v1/payments/'+encodeURIComponent(id));
+      return json(await processPayment(env,p));
+    }
+
+    const u=await verifyToken(env,request);if(!u)return error('Sessão inválida',401);
+    if(request.method!=='POST')return error('Método não permitido',405);
+    if(!env.MP_ACCESS_TOKEN)return error('Integração não configurada: falta MP_ACCESS_TOKEN no Cloudflare.',501);
+    await setup(env);
+    let b={};try{b=await request.json()}catch{}
+
+    // ---------------------------------------------------------- criar link
+    if(action==='link'){
+      const value=Math.round(Number(b.value)*100)/100,inst=Math.min(18,Math.max(1,Math.floor(Number(b.installments)||1)));
+      const orderNo=String(b.orderNo||'').replace(/\D/g,'').slice(0,12);
+      if(!(value>0)||!orderNo)return error('Informe pedido e valor.');
+      // Links anteriores ainda em aberto do mesmo pedido são encerrados (evita pagamento em dobro).
+      const open=(await env.DB.prepare("SELECT id,preference_id FROM ni_mp_links WHERE order_no=? AND status='ABERTO'").bind(orderNo).all()).results;
+      for(const l of open){await expirePreference(env,l.preference_id);await env.DB.prepare("UPDATE ni_mp_links SET status='SUBSTITUÍDO' WHERE id=?").bind(l.id).run()}
+      const linkId=crypto.randomUUID(),now=Date.now(),expires=brIso(now+LINK_DAYS*864e5);
+      const pref={
+        items:[{id:'PEDIDO-'+orderNo,title:`Pedido ${orderNo.padStart(6,'0')} • Nova Imagem Cortinas`,quantity:1,unit_price:value,currency_id:'BRL'}],
+        payer:b.client?{name:String(b.client).slice(0,120)}:undefined,
+        // Só cartão de crédito: o valor já inclui a taxa do crédito.
+        payment_methods:{installments:inst,default_installments:inst,excluded_payment_types:[{id:'ticket'},{id:'bank_transfer'},{id:'atm'},{id:'debit_card'},{id:'prepaid_card'}]},
+        external_reference:`PEDIDO-${orderNo}-${linkId}`,
+        notification_url:`${url.origin}/api/mercadopago?action=webhook`,
+        statement_descriptor:'NOVA IMAGEM',
+        expires:true,expiration_date_from:brIso(now-60e3),expiration_date_to:expires,
+        metadata:{pedido:orderNo,criado_por:u.username,link_id:linkId}
+      };
+      const d=await mp(env,'/checkout/preferences',{method:'POST',body:JSON.stringify(pref)});
+      await env.DB.prepare('INSERT INTO ni_mp_links VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(linkId,orderNo,String(b.client||'').slice(0,120),C(value),inst,d.id||null,d.init_point||null,'ABERTO',u.username,new Date(now).toISOString(),new Date(now+LINK_DAYS*864e5).toISOString()).run();
+      return json({ok:true,linkId,id:d.id,url:d.init_point,expiresAt:new Date(now+LINK_DAYS*864e5).toISOString(),replaced:open.length});
+    }
+
+    // ---------------------------------------------------------- encerrar link
+    if(action==='cancel'){
+      const l=await env.DB.prepare('SELECT * FROM ni_mp_links WHERE id=?').bind(String(b.linkId||'')).first();
+      if(!l)return error('Link não encontrado',404);
+      if(l.status!=='ABERTO')return error('Este link não está em aberto ('+l.status+').',409);
+      await expirePreference(env,l.preference_id);
+      await env.DB.prepare("UPDATE ni_mp_links SET status='CANCELADO' WHERE id=?").bind(l.id).run();
+      return json({ok:true});
+    }
+
+    // ---------------------------------------------------------- sincronizar
+    // Rede de segurança caso algum aviso do MP não chegue: consulta os links em aberto dos últimos dias.
+    if(action==='sync'){
+      const since=new Date(Date.now()-(LINK_DAYS+3)*864e5).toISOString();
+      const open=(await env.DB.prepare("SELECT id,order_no FROM ni_mp_links WHERE status='ABERTO' AND created_at>=? ORDER BY created_at DESC LIMIT 25").bind(since).all()).results;
+      let checked=0;
+      for(const l of open){
+        try{
+          const r=await mp(env,'/v1/payments/search?sort=date_created&criteria=desc&external_reference='+encodeURIComponent(`PEDIDO-${l.order_no}-${l.id}`));
+          for(const p of r.results||[])await processPayment(env,p);
+          checked++;
+        }catch(e){console.warn('sync link',l.id,e.message)}
+      }
+      // Pagamentos aprovados nos últimos 30 dias: confere se houve estorno/contestação.
+      const recent=(await env.DB.prepare("SELECT payment_id FROM ni_mp_payments WHERE status='APPROVED' AND approved_at>=? LIMIT 25").bind(new Date(Date.now()-30*864e5).toISOString()).all()).results;
+      if(b.deep)for(const r of recent){try{await processPayment(env,await mp(env,'/v1/payments/'+r.payment_id))}catch(_){}}
+      await env.DB.prepare("UPDATE ni_mp_links SET status='EXPIRADO' WHERE status='ABERTO' AND expires_at<?").bind(new Date().toISOString()).run();
+      return json({ok:true,checked,...await listForClient(env)});
+    }
+
+    return error('Ação inválida',404);
+  }catch(e){
+    console.error('mercadopago',e);
+    return error(e.message||'Erro no Mercado Pago',502);
+  }
 }
