@@ -211,8 +211,9 @@ export async function onRequest({env,request}){
     // ---------------------------------------------------------- sincronizar
     // Rede de segurança caso algum aviso do MP não chegue: consulta os links em aberto dos últimos dias.
     if(action==='sync'){
-      const since=new Date(Date.now()-(LINK_DAYS+3)*864e5).toISOString();
-      const open=(await env.DB.prepare("SELECT id,order_no FROM ni_mp_links WHERE status='ABERTO' AND created_at>=? ORDER BY created_at DESC LIMIT 25").bind(since).all()).results;
+      // Links valem 7 dias; boletos até 30 dias (+3 de compensação): olha tudo que ainda pode ser pago.
+      const since=new Date(Date.now()-(LINK_DAYS+3)*864e5).toISOString(),sinceBol=new Date(Date.now()-35*864e5).toISOString();
+      const open=(await env.DB.prepare("SELECT id,order_no FROM ni_mp_links WHERE status IN ('ABERTO','EXPIRADO') AND ((preference_id LIKE 'BOLETO:%' AND created_at>=?) OR created_at>=?) ORDER BY created_at DESC LIMIT 40").bind(sinceBol,since).all()).results;
       let checked=0;
       for(const l of open){
         try{
@@ -224,7 +225,7 @@ export async function onRequest({env,request}){
       // Pagamentos aprovados nos últimos 30 dias: confere se houve estorno/contestação.
       const recent=(await env.DB.prepare("SELECT payment_id FROM ni_mp_payments WHERE status='APPROVED' AND approved_at>=? LIMIT 25").bind(new Date(Date.now()-30*864e5).toISOString()).all()).results;
       if(b.deep)for(const r of recent){try{await processPayment(env,await mp(env,'/v1/payments/'+r.payment_id))}catch(_){}}
-      await env.DB.prepare("UPDATE ni_mp_links SET status='EXPIRADO' WHERE status='ABERTO' AND expires_at<?").bind(new Date().toISOString()).run();
+      await env.DB.prepare("UPDATE ni_mp_links SET status='EXPIRADO' WHERE status='ABERTO' AND ((preference_id LIKE 'BOLETO:%' AND expires_at<?) OR ((preference_id IS NULL OR preference_id NOT LIKE 'BOLETO:%') AND expires_at<?))").bind(new Date(Date.now()-3*864e5).toISOString(),new Date().toISOString()).run();
       return json({ok:true,checked,...await listForClient(env)});
     }
 
