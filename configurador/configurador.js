@@ -7,12 +7,26 @@ const TECIDO = 'Linho sintético';
 // nome, cor base do tecido iluminado, chave da amostra (img/sw-<chave>.jpg)
 const CORES = [['Branco', '#f2f2f3', 'branco'], ['Off-white', '#ece5d7', 'offwhite'], ['Bege', '#d2c1a6', 'bege'], ['Trigo', '#bba99c', 'trigo'], ['Cinza', '#aba9a3', 'cinza']];
 // id, nome, bloqueio de luz, opacidade base do tecido
-const FORROS = [['sem', 'Sem forro', .10, .30], ['leve', 'Forro leve', .45, .62], ['gab', 'Gabardine', .70, .86], ['black', 'Blackout', 1, 1]];
+const FORROS = [['sem', 'Sem forro', .10, .30], ['leve', 'Forro leve', .45, .62], ['gab', 'Gabardine', .70, .86], ['black', 'Blackout 100% leve', 1, 1]];
+// Cores do forro por tipo (blackout: só o leve). Para incluir outra cor, acrescente aqui e no cotacoes.js.
+const CORFORRO = { leve: ['Branco', 'Off-white', 'Areia', 'Trigo'], gab: ['Branco', 'Cinza', 'Marfim'], black: ['Branco', 'Marfim'] };
 const CAP = {
-  teto: ['Wave em trilho suíço, direto no teto', 'Trilho branco fixado no forro de gesso; tecido do teto até o piso.'],
-  parede: ['Wave em varão, suportes na parede', 'Varão wave em prata escovado, deslizantes internos, sem argolas; ponteiras quadradas.']
+  teto: ['No teto, com trilho suíço duplo espaçado', 'Trilho branco fixado no teto (laje, drywall, gesso ou cortineiro embutido).'],
+  parede: ['Na parede, com varão wave', 'Varão wave com suportes na parede e deslizantes internos.']
 };
-const FIXTXT = { teto: 'No teto, com trilho suíço', parede: 'Na parede, com varão wave e suportes' };
+// Cores do trilho suíço (teto) e do varão wave (parede). Para incluir outra cor, é só acrescentar aqui e no cotacoes.js.
+const CORFIX = { teto: ['Branco', 'Preto'], parede: ['Branco', 'Preto fosco', 'Cromado', 'Prata escovado', 'Dourado', 'Ouro velho'] };
+const FIXNOME = { teto: 'trilho suíço duplo espaçado', parede: 'varão wave' };
+const FIXTXT = { teto: 'No teto, com trilho suíço duplo espaçado', parede: 'Na parede, com varão wave e suportes' };
+// V19.5 • fluxo em 7 telas
+const ABERTURAS = [[0, 'Sem abertura', 'A cortina abre de um lado para o outro, sem abertura no meio (1 folha).'], [1, '1 abertura central', 'Abre do meio para os cantos (2 folhas de tecido).'], [2, '2 aberturas', 'Para cortinas mais largas, especialmente em portas (3 folhas).'], [3, '3 aberturas', '4 folhas de tecido.'], [4, '4 aberturas', '5 folhas de tecido.']];
+const FRANZ = [['minimo', 'Franzimento mínimo', '2,5 m de tecido para cada m de cortina.', '2,5×1'], ['padrao', 'Franzimento padrão', '3,0 m de tecido para cada m de cortina.', '3×1'], ['plus', 'Franzimento plus', '3,5 m de tecido para cada m de cortina.', '3,5×1'], ['fixo4', 'Franzimento fixo da prega sobreposta', '4,0 m de tecido para cada m de cortina.', '4×1']];
+const FRANZ_OPC = FRANZ.filter(f => f[0] !== 'fixo4');
+// Franzimento do forro: FIXO pelo tipo (forro leve 2:1; gabardine e blackout 1,5:1)
+const FORRO_FR = { leve: ['2:1', '2,0 m de tecido para cada m de cortina'], gab: ['1,5:1', '1,5 m de tecido para cada m de cortina'], black: ['1,5:1', '1,5 m de tecido para cada m de cortina'] };
+const FORRO_REGRA = 'O franzimento do forro é fixo: <b>forro leve 2:1</b> (2,0 m de tecido por m de cortina) e <b>gabardine ou blackout 1,5:1</b> (1,5 m por m).';
+const COMPS = [['forro', 'Apenas o forro', 'Forro leve, gabardine ou blackout, sem tecido de acabamento.'], ['acabamento', 'Apenas o tecido de acabamento', 'Só o linho, sem forro.'], ['completa', 'Cortina completa', 'Forro + tecido de acabamento.']];
+const PREGAS = [['wave', 'Wave', 'Ondas suaves e contínuas, visual moderno.'], ['sobreposta', 'Prega sobreposta (tombada)', 'Macho e fêmea: pregas retas e marcadas, visual clássico.'], ['franzida', 'Franzida', 'Franzido delicado com fita, visual leve.']];
 // =====================================
 
 const st = { fix: 'teto', cor: 1, forro: 'leve', ab: 30 };
@@ -209,109 +223,314 @@ function guia(n, manual) {
 }
 $('#gtabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) guia(+b.dataset.g, true); });
 
-// ===== tela 2 =====
-function draw() {
-  document.querySelectorAll('#fix button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === st.fix));
-  $('#cname').textContent = CORES[st.cor][0];
-  $('#abv').textContent = st.ab + '%';
-  document.querySelectorAll('#sw button').forEach((b, i) => b.setAttribute('aria-pressed', i === st.cor));
-  document.querySelectorAll('#forro button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === st.forro));
-  $('#capT').textContent = CAP[st.fix][0]; $('#capS').textContent = CAP[st.fix][1];
-  render();
-}
-const sw = $('#sw');
-sw.innerHTML = CORES.map(([n, , k], i) => `<button type="button" title="${n}" aria-label="${n}" data-i="${i}"><img src="/configurador/img/sw-${k}.jpg" alt=""><span>${n}</span></button>`).join('');
-sw.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.cor = +b.dataset.i; draw(); } });
-const fo = $('#forro');
-fo.innerHTML = FORROS.map(([v, n, b]) => `<button type="button" data-v="${v}" title="Bloqueia ${Math.round(b * 100)}% da luz">${n} <small>${Math.round(b * 100)}%</small></button>`).join('');
-fo.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.forro = b.dataset.v; draw(); } });
-$('#fix').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { st.fix = b.dataset.f; draw(); } });
-const ab = $('#ab'); ab.value = st.ab;
-let abT = 0; ab.addEventListener('input', e => { st.ab = +e.target.value; $('#abv').textContent = st.ab + '%'; clearTimeout(abT); abT = setTimeout(render, 30); });
 
-// ===== navegação =====
-let TELA = 1, drawn = false;
-function tela(n) {
-  TELA = n; $('#tela1').hidden = n !== 1; $('#tela2').hidden = n !== 2;
-  $('#bar').style.width = (n * 50) + '%';
-  $('#stp').textContent = n === 1 ? 'Passo 1 de 2 • Como medir e suas medidas' : 'Passo 2 de 2 • Monte sua cortina';
-  $('#err1').textContent = ''; $('#err2').textContent = '';
-  if (n === 1) guia(gi); else { clearTimeout(gT); resumo(); if (!drawn) { drawn = true; draw(); } }
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+// ===================== V19.6 • um ambiente por vez =====================
+// 1 manual • 2 cookies e contato • 3 seus dados • 4 seus ambientes + valores • 5 a 8 editor do ambiente (medidas, composição, prega, cores)
+const MAXAMB = 10;
+const STEP = { 1: 'Manual de conferência de medida', 2: 'Cookies e contato', 3: 'Seus dados', 4: 'Seus ambientes', 5: 'Medidas e fixação', 6: 'Forro, acabamento ou completa', 7: 'Tipo de prega', 8: 'Cores' };
+const cli = { nome: '', tel: '', cid: '', cidade: '' };
+let AMBS = [], ED = null, EDI = -1, TELA = 1;
+const novoId = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'a' + Date.now() + Math.random().toString(36).slice(2);
+function novoAmb() {
+  const u = AMBS[AMBS.length - 1], b = { id: novoId(), nome: '', w: '', h: '', fr: null, ab: null, fix: null, comp: null, prega: null, forro: null, cor: null, corFix: null, corForro: null };
+  // facilita: o próximo ambiente já vem com as escolhas do último (o cliente pode trocar)
+  if (u) Object.assign(b, { fix: u.fix, comp: u.comp, prega: u.prega, fr: u.fr, forro: u.forro, cor: u.cor, corFix: u.corFix, corForro: u.corForro });
+  return b;
 }
+const A = () => ED;
+const temForro = a => a.comp === 'forro' || a.comp === 'completa';
+const temAcab = a => a.comp === 'acabamento' || a.comp === 'completa';
+function drawTabs() { document.querySelectorAll('.ambn').forEach(s => s.textContent = '— ' + (ED && ED.nome ? ED.nome : 'ambiente')); }
 
-// ===== pedido =====
-const GRUPO = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now());
-const DONE = []; let BUSY = false;
 function phoneMask(v) { const d = v.replace(/\D/g, '').slice(0, 11); if (d.length > 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length - 4) + '-' + d.slice(-4); if (d.length > 2) return '(' + d.slice(0, 2) + ') ' + d.slice(2); return d; }
 $('#tel').addEventListener('input', function () { this.value = phoneMask(this.value); });
-document.addEventListener('input', () => { $('#err1').textContent = ''; $('#err2').textContent = ''; });
+document.addEventListener('input', () => document.querySelectorAll('[data-err]').forEach(e => e.textContent = ''));
+function bad(m, el) { const e = document.querySelector('#t' + TELA + ' [data-err]'); if (e) e.textContent = m; if (el) { el.focus(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return false; }
+function cmNum(v) { const s = String(v || '').trim().replace(',', '.'); return s === '' ? NaN : Number(s); }
 
-function bad(m, f) { $(TELA === 1 ? '#err1' : '#err2').textContent = m; if (f) $(f).focus(); return false; }
-function validate() {
-  if ($('#nome').value.trim().length < 2) return bad('Informe seu nome.', '#nome');
-  if ($('#tel').value.replace(/\D/g, '').length < 10) return bad('Informe um telefone com DDD.', '#tel');
-  if (!$('#amb').value.trim()) return bad('Informe o ambiente (ex.: Sala).', '#amb');
-  const w = parseFloat($('#w').value), h = parseFloat($('#h').value);
-  if (!(w >= LIM.wMin && w <= LIM.wMax)) return bad('Informe a largura em centímetros (entre ' + LIM.wMin + ' e ' + LIM.wMax + ').', '#w');
-  if (!(h >= LIM.hMin && h <= LIM.hMax)) return bad('Informe a altura em centímetros (entre ' + LIM.hMin + ' e ' + LIM.hMax + ').', '#h');
+// --------- tela 5: nome, medidas, abertura e fixação
+function drawMed() {
+  const a = ED; $('#aNome').value = a.nome; $('#aW').value = a.w; $('#aH').value = a.h;
+  $('#aAb').innerHTML = ABERTURAS.map(([v, n, d]) => `<label class="opt"><input type="radio" name="ab" value="${v}" ${a.ab === v ? 'checked' : ''}><span><b>${n}</b><small>${d}</small></span></label>`).join('');
+  document.querySelectorAll('#aFix [data-fix]').forEach(b => b.setAttribute('aria-pressed', b.dataset.fix === a.fix));
+  $('#t5 h2').textContent = EDI < 0 ? 'Novo ambiente' : 'Editar ambiente';
+}
+$('#aNome').addEventListener('input', e => ED.nome = e.target.value);
+$('#aW').addEventListener('input', e => ED.w = e.target.value);
+$('#aH').addEventListener('input', e => ED.h = e.target.value);
+$('#aAb').addEventListener('change', e => { if (e.target.name === 'ab') ED.ab = +e.target.value; });
+$('#aFix').addEventListener('click', e => { const f = e.target.closest('[data-fix]'); if (!f) return; ED.fix = f.dataset.fix; if (ED.corFix && !CORFIX[ED.fix].includes(ED.corFix)) ED.corFix = null; drawMed(); });
+function validaMed() {
+  const a = ED;
+  if (!a.nome.trim()) return bad('Informe o nome do ambiente.', $('#aNome'));
+  for (const [k, nm, mn, mx, el] of [['w', 'largura', LIM.wMin, LIM.wMax, '#aW'], ['h', 'altura', LIM.hMin, LIM.hMax, '#aH']]) {
+    const v = cmNum(a[k]);
+    if (isNaN(v)) return bad('Informe a ' + nm + ' em centímetros.', $(el));
+    if (v > 0 && v < 15) return bad('A ' + nm + ' parece estar em metros. Preencha em CM: ' + String(v).replace('.', ',') + ' m = ' + Math.round(v * 100) + ' cm.', $(el));
+    if (!(v >= mn && v <= mx)) return bad('A ' + nm + ' deve ficar entre ' + mn + ' e ' + mx + ' cm.', $(el));
+  }
+  if (a.ab === null) return bad('Escolha a abertura.', $('#aAb input'));
+  if (!a.fix) return bad('Escolha onde será fixada.', $('#aFix [data-fix]'));
   return true;
 }
-function current() {
-  const f = F();
-  return {
-    nome: $('#nome').value.trim(), telefone: $('#tel').value.trim(), ambiente: $('#amb').value.trim(),
-    largura: parseFloat($('#w').value), altura: parseFloat($('#h').value),
-    fixacao: st.fix, fixTxt: FIXTXT[st.fix], tecidoTipo: 'linho', tecido: TECIDO, cor: CORES[st.cor][0],
-    forroTipo: st.forro, forro: f[1] + ' (bloqueia ' + Math.round(f[2] * 100) + '% da luz)', obs: $('#obs').value.trim(), grupo: GRUPO
-  };
+function ok(a, n) { if (n === 6) return !!a.comp; if (n === 7) return !!a.prega && !!a.fr; if (n === 8) return (!temAcab(a) || a.cor !== null) && (!temForro(a) || (!!a.forro && !!a.corForro)) && !!a.corFix; return true; }
+
+// tela 6: composição
+function drawComp() { $('#comp').innerHTML = COMPS.map(([v, n, d]) => `<label class="opt big"><input type="radio" name="comp" value="${v}" ${A().comp === v ? 'checked' : ''}><span><b>${n}</b><small>${d}</small></span></label>`).join(''); }
+function fixFr(a) { if (a.comp === 'forro' && a.prega === 'sobreposta') { a.prega = null; a.fr = null; } if (a.comp === 'forro') { if (a.prega) a.fr = 'forro'; } else if (a.prega === 'sobreposta') a.fr = 'fixo4'; else if (a.fr === 'forro' || a.fr === 'fixo4') a.fr = null; }
+$('#comp').addEventListener('change', e => { const a = A(); a.comp = e.target.value; if (!temForro(a)) { a.forro = null; a.corForro = null; } if (!temAcab(a)) a.cor = null; fixFr(a); drawTabs(); });
+// tela 7: prega e franzimento
+function drawPrega() {
+  const a = A(), fx = a.fix || 'teto';
+  $('#pregaHint').innerHTML = (temAcab(a) ? 'Prega do <b>tecido de acabamento</b>' : 'Prega do <b>forro</b>') + ' • ' + (fx === 'teto' ? 'no teto, com trilho suíço duplo espaçado' : 'na parede, com varão wave') + '. Toque na imagem para escolher.' + (a.comp === 'completa' ? '<span class="info" style="display:block;margin-top:8px"><b>Forro da cortina completa</b>Na cortina completa, o forro é sempre <b>franzido wave</b>. A prega escolhida abaixo é a do tecido de acabamento.</span>' : '');
+  const fb = $('#franzBox');
+  if (!a.prega) fb.innerHTML = '';
+  else if (a.comp === 'forro' && a.prega === 'sobreposta') fb.innerHTML = '<div class="info"><b>Franzimento fixo</b>A prega sobreposta (tombada) usa franzimento fixo: <b>4,0 m de tecido para cada m de cortina</b>.</div>';
+  else if (a.comp === 'forro') fb.innerHTML = '<div class="info"><b>Franzimento do forro (fixo)</b>' + FORRO_REGRA + '</div>';
+  else if (a.prega === 'sobreposta') fb.innerHTML = '<div class="info"><b>Franzimento fixo</b>A prega sobreposta (tombada) usa franzimento fixo: <b>4,0 m de tecido para cada m de cortina</b>.</div>';
+  else fb.innerHTML = '<span class="lbl">Franzimento</span><div class="opts">' + FRANZ_OPC.map(([v, n, d]) => `<label class="opt"><input type="radio" name="fr" value="${v}" ${a.fr === v ? 'checked' : ''}><span><b>${n}</b><small>${d}</small></span></label>`).join('') + '</div>';
+  $('#prega').innerHTML = PREGAS.filter(p => !(a.comp === 'forro' && p[0] === 'sobreposta')).map(([v, n, d]) => `<button type="button" data-p="${v}" aria-pressed="${a.prega === v}"><img src="/configurador/img/prega-${v}-${fx}.jpg" alt="${n}"><span><b>${n}</b><small>${d}</small></span></button>`).join('');
 }
-function resumo() {
-  let h = '<b>' + esc($('#amb').value.trim()) + ' — ' + num($('#w').value) + ' × ' + num($('#h').value) + ' cm</b>';
-  if (DONE.length) h += 'Já salvos neste pedido: ' + DONE.map(c => esc(c.ambiente)).join(', ');
-  $('#resumo').innerHTML = h;
+$('#prega').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; const a = A(); a.prega = b.dataset.p; if (a.comp === 'forro') a.fr = 'forro'; else if (a.prega === 'sobreposta') a.fr = 'fixo4'; else if (a.fr === 'fixo4' || a.fr === 'forro') a.fr = null; drawPrega(); drawTabs(); });
+document.addEventListener('change', e => { if (e.target.name === 'fr') { A().fr = e.target.value; drawTabs(); } });
+// tela 8: cores
+const sw = $('#sw');
+sw.innerHTML = CORES.map(([n, , k], i) => `<button type="button" title="${n}" aria-label="${n}" data-i="${i}"><img src="/configurador/img/sw-${k}.jpg" alt=""><span>${n}</span></button>`).join('');
+sw.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { A().cor = +b.dataset.i; drawTec(); drawTabs(); } });
+const fo = $('#forro');
+fo.innerHTML = FORROS.filter(f => f[0] !== 'sem').map(([v, n, b]) => `<button type="button" data-v="${v}" title="Bloqueia ${Math.round(b * 100)}% da luz">${n} <small>${Math.round(b * 100)}%</small></button>`).join('');
+$('#corFix').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { A().corFix = b.dataset.v; drawTec(); drawTabs(); } });
+fo.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { const a = A(); a.forro = b.dataset.v; if (a.corForro && !CORFORRO[a.forro].includes(a.corForro)) a.corForro = null; drawTec(); drawTabs(); } });
+$('#corForro').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { A().corForro = b.dataset.v; drawTec(); drawTabs(); } });
+const abR = $('#ab'); abR.value = st.ab;
+let abT = 0; abR.addEventListener('input', e => { st.ab = +e.target.value; $('#abv').textContent = st.ab + '%'; clearTimeout(abT); abT = setTimeout(render, 30); });
+function drawTec() {
+  const a = A();
+  $('#gCor').hidden = !temAcab(a); $('#gForro').hidden = !temForro(a);
+  $('#forroRegra').innerHTML = '<b>Franzimento do forro (fixo)</b>' + FORRO_REGRA.replace('O franzimento do forro é fixo: ', '') + (a.comp === 'completa' ? ' Na cortina completa o forro é sempre franzido wave.' : '');
+  $('#cname').textContent = a.cor !== null ? CORES[a.cor][0] : '';
+  const fxn = a.fix || 'teto'; if (a.corFix && !CORFIX[fxn].includes(a.corFix)) a.corFix = null;
+  $('#gCorForro').hidden = !temForro(a) || !a.forro;
+  $('#corForro').innerHTML = a.forro ? CORFORRO[a.forro].map(c => `<button type="button" data-v="${c}" aria-pressed="${a.corForro === c}">${c}</button>`).join('') : '';
+  $('#corFixLbl').textContent = 'Cor do ' + FIXNOME[fxn];
+  $('#corFix').innerHTML = CORFIX[fxn].map(c => `<button type="button" data-v="${c}" aria-pressed="${a.corFix === c}">${c}</button>`).join('');
+  document.querySelectorAll('#sw button').forEach((b, i) => b.setAttribute('aria-pressed', i === a.cor));
+  document.querySelectorAll('#forro button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === a.forro));
+  // prévia: wave → simulação ao vivo; outras pregas → gravura da prega com a fixação
+  const fx = a.fix || 'teto', wave = a.prega === 'wave';
+  $('#cv').hidden = !wave; $('#pv').hidden = wave; $('#gAb').hidden = !wave;
+  $('#capT').textContent = (PREGAS.find(p => p[0] === a.prega) || ['', 'Cortina'])[1] + ' • ' + CAP[fx][0];
+  $('#capS').textContent = CAP[fx][1];
+  if (wave) {
+    st.fix = fx; st.cor = temAcab(a) ? (a.cor ?? 1) : 0; st.forro = temForro(a) ? (a.forro || 'leve') : 'sem';
+    $('#abv').textContent = st.ab + '%'; render();
+  } else { $('#pv').src = '/configurador/img/prega-' + (a.prega || 'wave') + '-' + fx + '.jpg'; $('#pv').alt = 'Ilustração da prega escolhida'; }
 }
-function lista() {
-  const l = $('#lista'); l.hidden = !DONE.length;
-  l.innerHTML = DONE.length ? '<b>Ambientes já salvos neste pedido</b>' + DONE.map(c => esc(c.ambiente) + ' — ' + num(c.largura) + ' × ' + num(c.altura) + ' cm, ' + esc(c.cor) + ', ' + esc(c.forro.split(' (')[0])).join('<br>') : '';
+
+// --------- textos do resumo
+const frTxt = a => { const f = FRANZ.find(x => x[0] === a.fr); return f[1] + ' (' + f[3] + ')'; };
+const forroFr = a => a.comp === 'forro' && a.prega === 'sobreposta' ? '4:1 (prega sobreposta)' : FORRO_FR[a.forro] ? FORRO_FR[a.forro][0] + ' (' + FORRO_FR[a.forro][1] + ')' : '';
+const abTxt = v => ABERTURAS[v][1] + ' (' + (v + 1) + ' folha' + (v ? 's' : '') + ')';
+const compTxt = a => COMPS.find(c => c[0] === a.comp)[1];
+const pregaTxt = a => PREGAS.find(p => p[0] === a.prega)[1];
+const forroTxt = a => { const f = FORROS.find(x => x[0] === a.forro); return f[1] + ' (bloqueia ' + Math.round(f[2] * 100) + '% da luz)'; };
+const TIPO = { forro: 'Só forro', acabamento: 'Só acabamento', completa: 'Forro e acabamento' };
+function linhas(a) {
+  const l = ['• Medidas: ' + num(cmNum(a.w)) + ' × ' + num(cmNum(a.h)) + ' cm (largura × altura)', '• Abertura: ' + abTxt(a.ab), '• Fixação: ' + FIXTXT[a.fix] + ' • cor ' + (a.corFix || '').toLowerCase(), '• Cortina: ' + compTxt(a), '• Prega: ' + pregaTxt(a) + (a.comp === 'completa' ? ' (tecido de acabamento)' : '')];
+  if (a.comp !== 'forro') l.push('• Franzimento' + (a.comp === 'completa' ? ' do acabamento' : '') + ': ' + frTxt(a));
+  if (temAcab(a)) l.push('• Tecido: ' + TECIDO + ' ' + CORES[a.cor][0].toLowerCase());
+  if (temForro(a)) l.push('• Forro: ' + forroTxt(a) + ' • cor ' + (a.corForro || '').toLowerCase() + (a.comp === 'completa' ? ' • franzido wave' : '') + ' • franzimento fixo ' + forroFr(a));
+  return l;
 }
-async function salvar(btn) {
-  const c = current(), old = btn.textContent;
-  BUSY = true; btn.disabled = true; btn.textContent = 'Salvando…';
-  try {
-    const r = await fetch('/api/cotacoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || 'Não foi possível salvar agora. Tente novamente.');
-    DONE.push(c); track('CONFIG_ENVIOU'); return true;
-  } catch (e) { bad(e.message); return false; }
-  finally { BUSY = false; btn.disabled = false; btn.textContent = old; }
+
+// --------- tela 4: lista de ambientes (resumo sem valores por ambiente) + valores totais
+const money = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function linhaLista(a, i) {
+  const fr = a.comp === 'forro' ? '—' : frTxt(a);
+  const tec = [temForro(a) ? 'Forro: ' + FORROS.find(x => x[0] === a.forro)[1] + ' ' + a.corForro.toLowerCase() : '', temAcab(a) ? 'Acabamento: ' + TECIDO + ' ' + CORES[a.cor][0].toLowerCase() : ''].filter(Boolean).join(' • ');
+  return `<div class="amblin"><div class="ambtop"><b>${esc(a.nome)}</b><span>${num(cmNum(a.w))} × ${num(cmNum(a.h))} cm</span></div>
+    <dl><dt>Tipo</dt><dd>${TIPO[a.comp]}</dd><dt>Tecidos</dt><dd>${esc(tec)}</dd><dt>Franzimento do acabamento</dt><dd>${esc(fr)}</dd><dt>Prega</dt><dd>${esc(pregaTxt(a))}</dd>
+    <dt>Fixação</dt><dd>${a.fix === 'teto' ? 'Teto • trilho suíço duplo espaçado' : 'Parede • varão wave'} • ${esc(a.corFix.toLowerCase())}</dd><dt>Aberturas</dt><dd>${esc(abTxt(a.ab))}</dd></dl>
+    <div class="ambact"><button type="button" class="lnk" data-ed="${i}">editar</button><button type="button" class="lnk rm" data-rm="${i}">remover</button></div></div>`;
 }
-function whats() {
-  const c0 = DONE[DONE.length - 1], m = ['Olá! Sou ' + c0.nome + ' (' + c0.telefone + ') e gostaria de solicitar o valor da minha cortina wave.', ''];
-  DONE.forEach((c, i) => {
-    m.push('*Ambiente: ' + c.ambiente + '*', '• Medidas: ' + num(c.largura) + ' × ' + num(c.altura) + ' cm (largura × altura)', '• Fixação: ' + c.fixTxt, '• Tecido: ' + c.tecido + ' ' + c.cor.toLowerCase(), '• Forro: ' + c.forro);
-    if (c.obs) m.push('• Obs.: ' + c.obs);
-    if (i < DONE.length - 1) m.push('');
+function drawLista() {
+  $('#lista').innerHTML = AMBS.length ? AMBS.map(linhaLista).join('') : '<p class="hint">Nenhum ambiente ainda. Toque em <b>+ AMBIENTE</b> para começar.</p>';
+  $('#addAmb').hidden = AMBS.length >= MAXAMB;
+  $('#addAmb').textContent = AMBS.length ? '+ AMBIENTE' : '+ ADICIONAR O PRIMEIRO AMBIENTE';
+  $('#valores').hidden = !AMBS.length;
+  if (AMBS.length >= MAXAMB) $('#lista').insertAdjacentHTML('beforeend', '<p class="hint">Limite de ' + MAXAMB + ' ambientes por cotação. Para mais, fale com o vendedor.</p>');
+  if (AMBS.length) precos();
+}
+// --------- valor estimado: usa o MESMO motor de cálculo do orçamento do sistema (carregado escondido)
+// com a tabela pública de preços de venda (/api/cotacoes?tabela=1).
+let MOTOR = null, PSEQ = 0;
+const EST = {};
+function motor() {
+  if (MOTOR) return MOTOR;
+  MOTOR = new Promise((res, rej) => {
+    const fim = setTimeout(() => rej(new Error('tempo')), 25000);
+    fetch('/api/cotacoes?tabela=1').then(r => r.ok ? r.json() : Promise.reject(new Error('tabela'))).then(t => {
+      if (!t.products || !t.products.length) throw new Error('tabela vazia');
+      const f = document.createElement('iframe');
+      f.src = '/?motor=1'; f.title = 'motor'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+      f.style.cssText = 'position:absolute;width:1px;height:1px;left:-9999px;border:0;visibility:hidden';
+      f.onload = () => {
+        let n = 0; const tenta = () => {
+          try {
+            const w = f.contentWindow;
+            if (typeof w.calcEnvironment !== 'function' || typeof w.quoteTotals !== 'function') { if (++n < 60) return setTimeout(tenta, 250); throw new Error('motor'); }
+            w.alert = () => {}; w.confirm = () => false;
+            w.__P = t.products; w.__C = t.priceConfig;
+            const calc = w.eval(`(function(){priceProducts=window.__P;if(window.__C)db.priceConfig=mergeConfig(window.__C);
+              const N=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9%]/g,'');
+              const nomes=cat=>[...new Set(officialQuoteProducts(cat).map(quoteFabricName))];
+              const cores=(cat,nome)=>officialQuoteProducts(cat).filter(p=>quoteFabricName(p)===nome).map(p=>p.color);
+              const acha=(lista,v)=>lista.find(x=>N(x)===N(v))||lista.find(x=>N(x).replace('WHITE','')===N(v).replace('WHITE',''));
+              const FORRO={leve:n=>n.startsWith('FORRO LEVE')||n.startsWith('MICROFIBRA LEVE'),gab:n=>n.startsWith('GABARDINE'),black:n=>n==='BLACKOUT 100% LEVE'};
+              const PREGA={wave:'WAVE',sobreposta:'SOBREPOSTO',franzida:'FRANZIDO SUÍÇO'},FR={minimo:'2.5',padrao:'3.0',plus:'3.5',fixo4:'4.0'};
+              function env(a){
+                const e={id:a.id,name:a.nome,width:a.w,height:a.h,leaves:a.folhas,model:a.comp==='forro'?'LINING':a.comp==='acabamento'?'FINISH':'COMPLETE',supportMaterial:'ALUMINIO',customPleat:0,notes:''};
+                if(a.comp!=='forro'){const nm=nomes('TECIDO DE ACABAMENTO').find(n=>n==='LINHO SINTÉTICO');const c=nm&&acha(cores('TECIDO DE ACABAMENTO',nm),a.cor);if(!c)throw new Error('tecido');
+                  e.finish=nm;e.finishColor=c;const k=resolveOfficialFabric('TECIDO DE ACABAMENTO',nm,c,a.h);e.finishProductId=k&&k.id;e.finishPleat=PREGA[a.prega];e.finishGather=FR[a.fr];}
+                if(a.comp!=='acabamento'){const nm=nomes('TECIDO DE FORRO').find(FORRO[a.forro]);const c=nm&&acha(cores('TECIDO DE FORRO',nm),a.corForro);if(!c)throw new Error('forro');
+                  e.lining=nm;e.liningColor=c;const k=resolveOfficialFabric('TECIDO DE FORRO',nm,c,a.h);e.liningProductId=k&&k.id;
+                  e.liningPleat=a.comp==='completa'?'WAVE':PREGA[a.prega];e.liningGather=a.comp==='forro'&&a.prega==='sobreposta'?'4.0':a.forro==='leve'?'2.0':'1.5';}
+                if(a.fix==='teto'){const r=officialSwissRails().filter(p=>N(p.product_name)===N('TRILHO DUPLO ESPAÇADO'));const rail=r.find(p=>N(p.color)===N(a.corFix));if(!rail)throw new Error('trilho');e.fixation='TRILHO SUÍÇO';e.railProductId=rail.id;e.railInternalCode=rail.internal_code;e.railProductName=rail.product_name;e.fixColor=rail.color;}
+                else{const cs=[...new Set((priceProducts||[]).filter(p=>N(p.product_name)===N('VARÃO WAVE 28')).map(p=>p.color))];const c=acha(cs,a.corFix);if(!c)throw new Error('varao');e.fixation='VARÃO WAVE';e.fixColor=c;}
+                return e;}
+              return function(lista){const envs=lista.map(env),q={environments:envs,blinds:[],looseProducts:[]};const t=quoteTotals(q);
+                const por=envs.map(e=>{const c=calcEnvironment(e);return {id:e.id,base4:c?c.base4:0,inst:c?Number(c.installCost||0):0}});
+                return {p4:t.p4,cash:t.cash,p18:t.p18,por};};})()`);
+            clearTimeout(fim); res(calc);
+          } catch (e) { clearTimeout(fim); rej(e); }
+        }; tenta();
+      };
+      document.body.appendChild(f);
+    }).catch(e => { clearTimeout(fim); rej(e); });
   });
-  location.href = 'https://wa.me/' + WHATS + '?text=' + encodeURIComponent(m.join('\n'));
+  MOTOR.catch(() => { MOTOR = null; });
+  return MOTOR;
 }
-/* Contagem de visitas (aparece em Overview > Visitas no configurador de cortinas) */
-var TRK = {};
-function track(ev) { if (TRK[ev]) return; TRK[ev] = 1; try { var v = localStorage.getItem('niVisitor'); if (!v) { v = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random(); localStorage.setItem('niVisitor', v); } fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'EVENT', event: ev, visitor: v, meta: {} }), keepalive: true }).catch(function () {}); } catch (e) {} }
-track('CONFIG_VISITA');
-$('#nx').onclick = () => { if (validate()) { track('CONFIG_INICIOU'); tela(2); } };
-$('#bk').onclick = () => tela(1);
-$('#ask').onclick = async function () {
+function uteis(n) { const d = new Date(); let k = 0; while (k < n) { d.setDate(d.getDate() + 1); const w = d.getDay(); if (w && w < 6) k++; } return d.toLocaleDateString('pt-BR'); }
+async function precos() {
+  const box = $('#precos'), seq = ++PSEQ;
+  box.innerHTML = '<p class="hint">Calculando o valor…</p>';
+  try {
+    const calc = await motor(); if (seq !== PSEQ) return;
+    const r = calc(AMBS.map(a => ({ id: a.id, nome: a.nome.trim(), w: cmNum(a.w), h: cmNum(a.h), folhas: a.ab + 1, comp: a.comp, prega: a.prega, fr: a.fr, cor: temAcab(a) ? CORES[a.cor][0] : '', forro: a.forro, corForro: a.corForro, fix: a.fix, corFix: a.corFix })));
+    // fora de Ponta Grossa: instalação sai do valor e é combinada com o vendedor
+    const pg = cli.cid === 'pg', inst = pg ? 0 : r.por.reduce((t, x) => t + x.inst, 0), rc = r.p4 ? r.cash / r.p4 : 0, r18 = r.p4 ? r.p18 / r.p4 : 0;
+    const vista = r.cash - inst * rc, p18 = r.p18 - inst * r18;
+    if (!(vista > 0)) throw new Error('valor');
+    r.por.forEach(x => { const b = x.base4 - (pg ? 0 : x.inst); EST[x.id] = { vista: Math.round(b * rc * 100) / 100, p18: Math.round(b * r18 * 100) / 100, instalacao: pg ? 'inclusa' : 'consultar vendedor' }; });
+    box.innerHTML = `<div class="tot"><div><span>À VISTA</span><b>${money(vista)}</b><small>no PIX ou dinheiro</small></div>
+      <div><span>EM ATÉ 18X</span><b>18x de ${money(p18 / 18)}</b><small>total ${money(p18)}</small></div></div>
+      <p class="hint">${AMBS.length} ambiente${AMBS.length > 1 ? 's' : ''} • tecidos, confecção e ${AMBS.some(a => a.fix === 'teto') ? 'trilho' : 'varão'}${AMBS.some(a => a.fix === 'teto') && AMBS.some(a => a.fix === 'parede') ? '/varão' : ''}. ${pg ? '<b>Instalação inclusa (Ponta Grossa).</b>' : '<b>Instalação em ' + esc(cli.cidade) + ': consultar vendedor.</b>'}<br>Orçamento válido por 5 dias úteis (até ${uteis(5)}).</p>`;
+  } catch (e) { if (seq === PSEQ) box.innerHTML = '<p class="hint">Não foi possível calcular o valor agora. Toque no botão abaixo e o vendedor envia seu orçamento pelo WhatsApp.</p>'; }
+}
+$('#addAmb').onclick = () => { if (AMBS.length >= MAXAMB) return; ED = novoAmb(); EDI = -1; tela(5); };
+$('#lista').addEventListener('click', e => {
+  const ed = e.target.closest('[data-ed]'); if (ed) { EDI = +ed.dataset.ed; ED = JSON.parse(JSON.stringify(AMBS[EDI])); tela(5); return; }
+  const rm = e.target.closest('[data-rm]'); if (rm && confirm('Remover este ambiente?')) {
+    const a = AMBS.splice(+rm.dataset.rm, 1)[0];
+    fetch('/api/cotacoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'remover', id: a.id, grupo: GRUPO }) }).catch(() => {});
+    drawLista();
+  }
+});
+
+// --------- salvar no sistema
+const GRUPO = novoId();
+function payload(a) {
+  return { id: a.id, nome: cli.nome, telefone: cli.tel, ambiente: a.nome.trim(), largura: cmNum(a.w), altura: cmNum(a.h), fixacao: a.fix, fixTxt: FIXTXT[a.fix],
+    tecidoTipo: 'sintetico', tecido: TECIDO, cor: temAcab(a) ? CORES[a.cor][0] : '', forroTipo: temForro(a) ? a.forro : 'sem', corFixacao: a.corFix, corForro: temForro(a) ? a.corForro : '', persiana: $('#persiana').checked,
+    abertura: a.ab, franzimento: a.fr, composicao: a.comp, prega: a.prega, obs: $('#obs').value.trim(), grupo: GRUPO, consentimento: CONS, cidade: cli.cidade, estimativa: EST[a.id] || null, versao: 'CONFIG-19.6' };
+}
+async function salvar(a) {
+  const r = await fetch('/api/cotacoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload(a)) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Não foi possível salvar agora. Tente novamente.');
+}
+let BUSY = false;
+$('#salvarAmb').onclick = async function () {
   if (BUSY) return;
-  if (!(await salvar(this))) return;
-  whats();
+  if (!ok(ED, 8)) return bad(temAcab(ED) && ED.cor === null ? 'Escolha a cor do tecido de acabamento.' : temForro(ED) && !ED.forro ? 'Escolha o tipo de forro.' : temForro(ED) && !ED.corForro ? 'Escolha a cor do tecido de forro.' : 'Escolha a cor do ' + FIXNOME[ED.fix] + '.');
+  BUSY = true; const btn = this, old = btn.textContent; btn.disabled = true; btn.textContent = 'Salvando…';
+  try {
+    await salvar(ED);
+    if (EDI < 0) AMBS.push(ED); else AMBS[EDI] = ED;
+    ED = null; EDI = -1; tela(4);
+  } catch (e) { bad(e.message); }
+  finally { BUSY = false; btn.disabled = false; btn.textContent = old; }
 };
-$('#more').onclick = async function () {
-  if (BUSY) return;
-  if (!(await salvar(this))) return;
-  lista(); $('#amb').value = ''; $('#w').value = ''; $('#h').value = ''; $('#obs').value = '';
-  tela(1); $('#amb').focus();
+$('#ask').onclick = async function () {
+  if (BUSY || !AMBS.length) return; BUSY = true; const btn = this, old = btn.textContent; btn.disabled = true; btn.textContent = 'Abrindo o WhatsApp…';
+  try {
+    // regrava os ambientes com observação e persianas
+    for (const a of AMBS) await salvar(a);
+    track('CONFIG_ENVIOU');
+    const m = ['Olá! Sou ' + cli.nome + ' (' + cli.tel + ') e montei meu orçamento no configurador.', 'Instalação em: ' + cli.cidade, ''];
+    AMBS.forEach((a, i) => { m.push('*Ambiente: ' + a.nome.trim() + '*', ...linhas(a)); if (i < AMBS.length - 1) m.push(''); });
+    const pv = $('#precos .tot b'); if (pv) m.push('', '*Valor estimado no configurador:* ' + [...document.querySelectorAll('#precos .tot b')].map(b => b.textContent).join(' ou ') + (cli.cid === 'pg' ? ' (instalação inclusa)' : ' (instalação a combinar)'));
+    if ($('#persiana').checked) m.push('', '*Também preciso de persianas.*');
+    const obs = $('#obs').value.trim(); if (obs) m.push('', '• Obs.: ' + obs);
+    location.href = 'https://wa.me/' + WHATS + '?text=' + encodeURIComponent(m.join('\n'));
+  } catch (e) { bad(e.message); }
+  finally { BUSY = false; btn.disabled = false; btn.textContent = old; }
 };
 
+// --------- cookies e contato (tela 2)
+let CONS = null;
+try { CONS = localStorage.getItem('niConsent'); } catch (e) {}
+var TRK = {};
+function track(ev) { if (!CONS || TRK[ev]) return; TRK[ev] = 1; try { var v = localStorage.getItem('niVisitor'); if (!v) { v = novoId(); localStorage.setItem('niVisitor', v); } fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'EVENT', event: ev, visitor: v, meta: {} }), keepalive: true }).catch(function () {}); } catch (e) {} }
+track('CONFIG_VISITA');
+if (CONS) { $('#okCookies').checked = true; $('#okContato').checked = true; }
+
+// --------- navegação
+function desenhaTela() {
+  if (TELA >= 6) drawTabs();
+  if (TELA === 4) drawLista(); if (TELA === 5) drawMed(); if (TELA === 6) drawComp(); if (TELA === 7) drawPrega(); if (TELA === 8) drawTec();
+}
+function tela(n) {
+  if (n >= 5 && !ED) n = 4;
+  TELA = n;
+  for (let i = 1; i <= 8; i++) $('#t' + i).hidden = i !== n;
+  $('#ttl').textContent = n === 1 ? 'Manual de conferência de medida' : 'Configure sua cortina';
+  const ed = n >= 5;
+  $('#bar').style.width = (ed ? (n - 4) / 4 * 100 : n / 4 * 100) + '%';
+  $('#stp').textContent = ed ? (ED.nome ? ED.nome + ' • ' : 'Novo ambiente • ') + 'etapa ' + (n - 4) + ' de 4 • ' + STEP[n] : 'Passo ' + n + ' de 4 • ' + STEP[n];
+  $('#cliBar').hidden = n < 4; $('#cliNome').textContent = cli.nome; $('#cliTel').textContent = cli.tel;
+  document.querySelectorAll('[data-err]').forEach(e => e.textContent = '');
+  if (n === 1) guia(gi); else clearTimeout(gT);
+  desenhaTela();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function avancar(to) {
+  const de = TELA;
+  if (de === 2) {
+    if (!$('#okCookies').checked) return bad('Para continuar, aceite o uso de cookies.', $('#okCookies'));
+    if (!$('#okContato').checked) return bad('Para continuar, aceite informar seus dados de contato.', $('#okContato'));
+    if (!CONS) { CONS = new Date().toISOString(); try { localStorage.setItem('niConsent', CONS); } catch (e) {} track('CONFIG_VISITA'); }
+  }
+  if (de === 3) {
+    cli.nome = $('#nome').value.trim(); cli.tel = $('#tel').value.trim();
+    if (cli.nome.length < 2) return bad('Informe seu nome.', $('#nome'));
+    if (cli.tel.replace(/\D/g, '').length < 10) return bad('Informe seu WhatsApp com DDD.', $('#tel'));
+    cli.cid = (document.querySelector('input[name=cid]:checked') || {}).value || '';
+    if (!cli.cid) return bad('Informe onde será a instalação.', $('#cidade input'));
+    cli.cidade = cli.cid === 'pg' ? 'Ponta Grossa' : $('#outra').value.trim();
+    if (cli.cid === 'fora' && cli.cidade.length < 2) return bad('Informe a cidade.', $('#outra'));
+    track('CONFIG_INICIOU'); motor().catch(() => {});
+    if (!AMBS.length) { ED = novoAmb(); EDI = -1; return tela(5); }
+  }
+  if (de === 5 && !validaMed()) return;
+  if (de >= 6 && de <= 7 && !ok(ED, de)) return bad(de === 6 ? 'Escolha uma opção.' : (ED.prega ? 'Escolha o franzimento.' : 'Toque na imagem da prega que você quer.'));
+  tela(to);
+}
+document.addEventListener('click', e => {
+  const nx = e.target.closest('[data-next]'); if (nx) { avancar(+nx.dataset.next); return; }
+  const g = e.target.closest('[data-go]'); if (g) { const n = +g.dataset.go; if (n === 4 && TELA === 5) { ED = null; EDI = -1; } if (n === 3 && TELA >= 4) { $('#nome').value = cli.nome; $('#tel').value = cli.tel; } tela(n); }
+});
+$('#t3 [data-next]').textContent = 'INFORMAR AMBIENTES';
+$('#cidade').addEventListener('change', () => { $('#outraW').hidden = (document.querySelector('input[name=cid]:checked') || {}).value !== 'fora'; });
 tela(1);
 })();

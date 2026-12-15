@@ -1,17 +1,20 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Configure sua cortina • Nova Imagem</title><meta name="description" content="Monte sua cortina wave sob medida: veja como medir, escolha fixação, cor do linho e forro, e solicite o valor pelo WhatsApp.">
+<title>Configure sua cortina • Nova Imagem</title><meta name="description" content="Monte sua cortina sob medida: veja como medir, informe seus ambientes, escolha forro, acabamento, prega e cor, e solicite o valor pelo WhatsApp.">
 <meta name="theme-color" content="#2f5d4e"><link rel="icon" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/configurador/configurador.css?v=18.1.0"></head><body>
+<link rel="stylesheet" href="/configurador/configurador.css?v=19.6.0"></head><body>
 <header class="top"><a class="brand" href="https://www.novaimagemcortinas.com.br/"><img src="/icon-512.png" alt=""><span><b>NOVA IMAGEM</b><small>CORTINAS E PERSIANAS</small></span></a><a class="back" href="https://www.novaimagemcortinas.com.br/">← Voltar ao site</a></header>
 
 <main class="wrap">
-  <h1>Configure sua cortina wave</h1>
+  <h1 id="ttl">Manual de conferência de medida</h1>
   <div class="prog"><div id="bar"></div></div><p id="stp" class="stp"></p>
 
-  <!-- ===== TELA 1: como medir + medidas ===== -->
-  <section id="tela1" class="grid">
+  <!-- cliente fixo no topo (telas 4 a 8) -->
+  <div id="cliBar" class="clibar" hidden><span>👤 <b id="cliNome"></b> • <span id="cliTel"></span></span><button type="button" class="lnk" data-go="3">editar</button></div>
+
+  <!-- ===== TELA 1: Manual de conferência de medida (guia original) ===== -->
+  <section id="t1" class="solo">
     <figure class="guide card">
       <div class="gtabs" id="gtabs">
         <button type="button" data-g="0">1a • Parede toda</button><button type="button" data-g="1">1b • Sobre a janela</button><button type="button" data-g="2">2 • Altura</button><button type="button" data-g="3">3 • Preencha</button>
@@ -68,46 +71,117 @@
       </div>
       <figcaption id="gcap" class="gcap"></figcaption>
     </figure>
+    <button class="go" type="button" data-next="2">AVANÇAR</button>
+  </section>
 
+  <!-- ===== TELA 2: cookies e contato ===== -->
+  <section id="t2" class="solo" hidden>
     <div class="card form">
-      <h2>Seus dados e medidas</h2>
-      <label>Seu nome<input id="nome" type="text" maxlength="80" autocomplete="name" placeholder="Nome completo"></label>
-      <label>Telefone / WhatsApp<input id="tel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="(42) 99999-9999"></label>
-      <label>Ambiente<input id="amb" type="text" maxlength="60" placeholder="Ex.: Sala de estar, Quarto do casal"></label>
-      <div class="two"><label>Largura (cm)<input id="w" type="number" inputmode="decimal" min="30" max="1500" placeholder="ex: 300"></label><label>Altura (cm)<input id="h" type="number" inputmode="decimal" min="30" max="500" placeholder="ex: 248"></label></div>
-      <p class="hint">Não sabe como medir? Siga o passo a passo animado do guia.</p>
-      <div id="lista" class="lista" hidden></div>
-      <p id="err1" class="err" role="alert"></p>
-      <button id="nx" class="go" type="button">PROSSEGUIR</button>
+      <h2>Antes de começar</h2>
+      <p class="hint">Para montar seu orçamento, precisamos da sua autorização:</p>
+      <label class="chk"><input type="checkbox" id="okCookies"><span><b>Aceito o uso de cookies</b><small>Usamos cookies e armazenamento do navegador só para o configurador funcionar e para medir as visitas. Não vendemos seus dados.</small></span></label>
+      <label class="chk"><input type="checkbox" id="okContato"><span><b>Aceito informar meus dados de contato</b><small>Seu nome, WhatsApp e as medidas ficam salvos na Nova Imagem Cortinas para preparar seu orçamento e falar com você pelo WhatsApp.</small></span></label>
+      <p class="err" data-err></p>
+      <button class="go" type="button" data-next="3">ACEITAR E CONTINUAR</button>
+      <button class="lnk" type="button" data-go="1">← Voltar ao manual de medida</button>
     </div>
   </section>
 
-  <!-- ===== TELA 2: configurador com prévia ===== -->
-  <section id="tela2" class="grid" hidden>
-    <figure class="scene card"><canvas id="cv" width="1200" height="900" role="img" aria-label="Prévia da cortina wave"></canvas>
-      <figcaption><b id="capT"></b><span id="capS"></span></figcaption></figure>
+  <!-- ===== TELA 3: seus dados ===== -->
+  <section id="t3" class="solo" hidden>
+    <div class="card form">
+      <h2>Seus dados</h2>
+      <label>Seu nome<input id="nome" type="text" maxlength="80" autocomplete="name" placeholder="Nome completo"></label>
+      <label>WhatsApp<input id="tel" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="(42) 99999-9999"></label>
+      <span class="lbl">Onde será a instalação?</span>
+      <div class="opts" id="cidade"><label class="opt"><input type="radio" name="cid" value="pg"><span><b>Ponta Grossa</b><small>Instalação inclusa no valor.</small></span></label><label class="opt"><input type="radio" name="cid" value="fora"><span><b>Outra cidade</b><small>A instalação é combinada com o vendedor.</small></span></label></div>
+      <label id="outraW" hidden>Cidade<input id="outra" type="text" maxlength="60" placeholder="Ex.: Castro"></label>
+      <p class="err" data-err></p>
+      <button class="go" type="button" data-next="4">INFORMAR AMBIENTES</button>
+      <button class="lnk" type="button" data-go="2">← Voltar</button>
+    </div>
+  </section>
 
+  <!-- ===== TELA 4: seus ambientes + resumo dos valores ===== -->
+  <section id="t4" class="solo" hidden>
+    <div class="card form">
+      <h2>Seus ambientes</h2>
+      <div id="lista"></div>
+      <button id="addAmb" class="sec" type="button">+ AMBIENTE</button>
+    </div>
+    <div class="card form" id="valores" hidden>
+      <h2>Resumo dos valores</h2>
+      <div id="precos"></div>
+      <div class="atencao"><b>! ATENÇÃO</b>Os valores são uma estimativa, e precisam ser conferidos no local por um técnico da nossa empresa!</div>
+      <p class="maisop">Para mais opções de tecidos, consulte nosso time de vendas.</p>
+      <label><span>Observações <small>(opcional)</small></span><textarea id="obs" maxlength="500" rows="3" placeholder="Ex.: ar-condicionado próximo, quero até o chão…"></textarea></label>
+      <label class="chk"><input type="checkbox" id="persiana"><span><b>TAMBÉM PRECISO DE PERSIANAS</b><small>Marque se quiser orçar persianas também. A loja entra em contato.</small></span></label>
+      <p class="err" data-err></p>
+      <button id="ask" class="go wa" type="button">CONVERSE COM O VENDEDOR NO WHATSAPP</button>
+    </div>
+  </section>
+
+  <!-- ===== TELAS 5 a 8: um ambiente por vez ===== -->
+  <section id="t5" class="solo" hidden>
+    <div class="card form amb">
+      <h2>Ambiente</h2>
+      <label>Nome do ambiente<input id="aNome" type="text" maxlength="60" placeholder="Ex.: Sala de estar, Quarto do casal"></label>
+      <div class="two">
+        <label>Largura<span class="cmw"><input id="aW" type="text" inputmode="decimal" maxlength="6" placeholder="ex: 237"><em>cm</em></span></label>
+        <label>Altura<span class="cmw"><input id="aH" type="text" inputmode="decimal" maxlength="6" placeholder="ex: 250"><em>cm</em></span></label>
+      </div>
+      <p class="yel">Preencha em <b>centímetros</b>. Ex.: se mediu <b>2,37 m</b>, digite <b>237</b>.</p>
+      <span class="lbl">Abertura</span><div class="opts" id="aAb"></div>
+      <span class="lbl">Onde será fixada?</span>
+      <div class="fixc" id="aFix">
+        <button type="button" data-fix="teto"><img src="/configurador/img/fixacao-teto.jpg" alt="" onerror="this.remove()"><span><b>No teto</b><small>Laje, drywall, gesso ou cortineiro embutido • trilho suíço duplo espaçado</small></span></button>
+        <button type="button" data-fix="parede"><img src="/configurador/img/fixacao-parede.jpg" alt="" onerror="this.remove()"><span><b>Na parede</b><small>Varão wave com suportes</small></span></button>
+      </div>
+    </div>
+    <p class="err" data-err></p>
+    <button class="go" type="button" data-next="6">AVANÇAR</button>
+    <button class="lnk" type="button" data-go="4">← Cancelar e voltar aos ambientes</button>
+  </section>
+
+  <section id="t6" class="solo" hidden>
+    <div class="card form">
+      <h2>O que vai ter a cortina <span class="ambn"></span>?</h2>
+      <div class="opts" id="comp"></div>
+    </div>
+    <p class="err" data-err></p>
+    <button class="go" type="button" data-next="7">AVANÇAR</button>
+    <button class="lnk" type="button" data-go="5">← Voltar</button>
+  </section>
+
+  <section id="t7" class="solo wide" hidden>
+    <div class="card form">
+      <h2>Escolha a prega <span class="ambn"></span></h2>
+      <p class="hint" id="pregaHint"></p>
+      <div class="pregas" id="prega"></div>
+      <div id="franzBox" class="franz"></div>
+    </div>
+    <p class="err" data-err></p>
+    <button class="go" type="button" data-next="8">AVANÇAR</button>
+    <button class="lnk" type="button" data-go="6">← Voltar</button>
+  </section>
+
+  <section id="t8" class="grid" hidden>
+    <figure class="scene card"><canvas id="cv" width="1200" height="900" role="img" aria-label="Prévia da cortina"></canvas><img id="pv" alt="" hidden>
+      <figcaption><b id="capT"></b><span id="capS"></span></figcaption></figure>
     <div class="side">
       <div class="card ctrl">
-        <div class="grp"><span class="lbl">Onde será fixada?</span><div class="fixc" id="fix">
-          <button type="button" data-f="teto"><img src="/configurador/img/fixacao-teto.jpg" alt="Cortina wave com trilho suíço fixado no teto" onerror="this.remove()"><span><b>No teto</b><small>Trilho suíço (gesso, drywall, laje ou cortineiro embutido)</small></span></button>
-          <button type="button" data-f="parede"><img src="/configurador/img/fixacao-parede.jpg" alt="Cortina wave com varão e suportes na parede" onerror="this.remove()"><span><b>Na parede</b><small>Varão wave com suportes</small></span></button>
-        </div></div>
-        <div class="grp"><span class="lbl">Cor do linho: <span class="cname" id="cname"></span></span><div class="sw" id="sw"></div></div>
-        <div class="grp"><span class="lbl">Forro <small>(% de luz bloqueada)</small></span><div class="seg" id="forro"></div></div>
-        <div class="grp"><label class="lbl" for="ab">Ver aberta: <span id="abv"></span> <small>(só para a prévia)</small></label><input type="range" id="ab" min="0" max="100" value="30"></div>
+        <div class="grp" id="gCor"><span class="lbl">Cor do tecido de acabamento: <span class="cname" id="cname"></span></span><div class="sw" id="sw"></div><p class="maisop">Tecido: linho sintético. Para mais opções de tecidos, consulte nosso time de vendas.</p></div>
+        <div class="grp" id="gForro"><span class="lbl">Tipo de forro <small>(% de luz bloqueada)</small></span><div class="seg" id="forro"></div><p class="info" id="forroRegra" style="margin:2px 0 0;font-size:13px"></p></div>
+        <div class="grp" id="gCorForro" hidden><span class="lbl">Cor do tecido de forro</span><div class="seg" id="corForro"></div></div>
+        <div class="grp"><span class="lbl" id="corFixLbl">Cor do trilho</span><div class="seg" id="corFix"></div></div>
+        <div class="grp" id="gAb"><label class="lbl" for="ab">Ver aberta: <span id="abv"></span> <small>(só para a prévia)</small></label><input type="range" id="ab" min="0" max="100" value="30"></div>
       </div>
-      <div class="card form">
-        <div id="resumo" class="lista"></div>
-        <label><span>Observações <small>(opcional)</small></span><textarea id="obs" maxlength="500" rows="2" placeholder="Ex.: ar-condicionado próximo, quero até o chão…"></textarea></label>
-        <p id="err2" class="err" role="alert"></p>
-        <button id="ask" class="go" type="button">SOLICITAR VALOR PELO WHATSAPP</button>
-        <button id="more" class="sec" type="button">+ Salvar e adicionar outro ambiente</button>
-        <button id="bk" class="lnk" type="button">← Voltar e corrigir medidas</button>
-      </div>
+      <p class="err" data-err></p>
+      <button class="go" type="button" id="salvarAmb">SALVAR AMBIENTE</button>
+      <button class="lnk" type="button" data-go="7">← Voltar</button>
     </div>
   </section>
-  <p class="note">Prévia ilustrativa: cores e proporções podem variar conforme a tela. Prega wave em linho, confeccionada sob medida.</p>
+  <p class="note">Imagens ilustrativas: cores e proporções podem variar conforme a tela. Cortinas confeccionadas sob medida.</p>
 </main>
 <footer class="ft">Nova Imagem Cortinas • Av. Bonifácio Vilela, 170 — Centro — Ponta Grossa/PR</footer>
-<script src="/configurador/configurador.js?v=18.1.0"></script></body></html>
+<script src="/configurador/configurador.js?v=19.6.0"></script></body></html>
