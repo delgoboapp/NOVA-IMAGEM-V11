@@ -170,3 +170,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 @media(max-width:520px){.tot{grid-template-columns:1fr}}
 .form label.chk,label.chk{display:flex;flex-direction:row;align-items:flex-start;gap:10px;font-weight:400}
 .form label.chk span{display:flex;flex-direction:column;gap:2px}
+.waflut{position:fixed;right:12px;bottom:12px;z-index:50;display:flex;align-items:center;gap:6px;padding:7px 11px;border-radius:20px;background:rgba(255,255,255,.92);color:#1f7a45;border:1px solid #cfe3d6;font-size:12px;text-decoration:none;box-shadow:0 1px 4px rgba(0,0,0,.08);opacity:.85}
+.waflut:hover{opacity:1}
+@media(max-width:520px){.waflut span{display:none}.waflut{padding:8px}}
+body{padding-bottom:40px}

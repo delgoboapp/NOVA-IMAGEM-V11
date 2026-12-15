@@ -71,7 +71,7 @@ export async function onRequestPost(context){
     let tecidoTxt=TECIDOS[b.tecidoTipo],forroTxt=FORROS[b.forroTipo],obsTxt=s(b.obs,500);
     if(comp){
       tecidoTxt=comp==='forro'?'Somente forro (sem tecido de acabamento)':tecidoTxt+' • prega '+PREGAS[prega];
-      forroTxt=comp==='acabamento'?'Sem forro':forroTxt+(corForro?' • cor '+corForro.toLowerCase():'')+(comp==='forro'?' • prega '+PREGAS[prega]:' • franzido wave')+(frForro?' • franzimento fixo '+frForro:'');
+      forroTxt=comp==='acabamento'?'Sem forro':forroTxt+(corForro?' • cor '+corForro.toLowerCase():'')+(comp==='forro'?' • prega '+PREGAS[prega]:' • franzido suíço')+(frForro?' • franzimento fixo '+frForro:'');
       obsTxt=s([persiana?'TAMBÉM PRECISA DE PERSIANAS':'','Cortina: '+COMPS[comp],fr?'Franzimento'+(comp==='completa'?' do acabamento':'')+': '+FRANZ[fr]:'',frForro?'Franzimento do forro (fixo): '+frForro:'',ab!=null?'Abertura: '+ABERT[ab]:'',obsTxt].filter(Boolean).join(' • '),500);
     }
     const est=b.estimativa&&typeof b.estimativa==='object'?{vista:Number(b.estimativa.vista)||0,p18:Number(b.estimativa.p18)||0,instalacao:s(b.estimativa.instalacao,40)}:null;

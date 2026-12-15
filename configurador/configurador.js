@@ -282,7 +282,7 @@ $('#comp').addEventListener('change', e => { const a = A(); a.comp = e.target.va
 // tela 7: prega e franzimento
 function drawPrega() {
   const a = A(), fx = a.fix || 'teto';
-  $('#pregaHint').innerHTML = (temAcab(a) ? 'Prega do <b>tecido de acabamento</b>' : 'Prega do <b>forro</b>') + ' • ' + (fx === 'teto' ? 'no teto, com trilho suíço duplo espaçado' : 'na parede, com varão wave') + '. Toque na imagem para escolher.' + (a.comp === 'completa' ? '<span class="info" style="display:block;margin-top:8px"><b>Forro da cortina completa</b>Na cortina completa, o forro é sempre <b>franzido wave</b>. A prega escolhida abaixo é a do tecido de acabamento.</span>' : '');
+  $('#pregaHint').innerHTML = (temAcab(a) ? 'Prega do <b>tecido de acabamento</b>' : 'Prega do <b>forro</b>') + ' • ' + (fx === 'teto' ? 'no teto, com trilho suíço duplo espaçado' : 'na parede, com varão wave') + '. Toque na imagem para escolher.' + (a.comp === 'completa' ? '<span class="info" style="display:block;margin-top:8px"><b>Forro da cortina completa</b>Na cortina completa, o forro é sempre <b>franzido suíço</b>. A prega escolhida abaixo é a do tecido de acabamento.</span>' : '');
   const fb = $('#franzBox');
   if (!a.prega) fb.innerHTML = '';
   else if (a.comp === 'forro' && a.prega === 'sobreposta') fb.innerHTML = '<div class="info"><b>Franzimento fixo</b>A prega sobreposta (tombada) usa franzimento fixo: <b>4,0 m de tecido para cada m de cortina</b>.</div>';
@@ -307,7 +307,7 @@ let abT = 0; abR.addEventListener('input', e => { st.ab = +e.target.value; $('#a
 function drawTec() {
   const a = A();
   $('#gCor').hidden = !temAcab(a); $('#gForro').hidden = !temForro(a);
-  $('#forroRegra').innerHTML = '<b>Franzimento do forro (fixo)</b>' + FORRO_REGRA.replace('O franzimento do forro é fixo: ', '') + (a.comp === 'completa' ? ' Na cortina completa o forro é sempre franzido wave.' : '');
+  $('#forroRegra').innerHTML = '<b>Franzimento do forro (fixo)</b>' + FORRO_REGRA.replace('O franzimento do forro é fixo: ', '') + (a.comp === 'completa' ? ' Na cortina completa o forro é sempre franzido suíço.' : '');
   $('#cname').textContent = a.cor !== null ? CORES[a.cor][0] : '';
   const fxn = a.fix || 'teto'; if (a.corFix && !CORFIX[fxn].includes(a.corFix)) a.corFix = null;
   $('#gCorForro').hidden = !temForro(a) || !a.forro;
@@ -339,7 +339,7 @@ function linhas(a) {
   const l = ['• Medidas: ' + num(cmNum(a.w)) + ' × ' + num(cmNum(a.h)) + ' cm (largura × altura)', '• Abertura: ' + abTxt(a.ab), '• Fixação: ' + FIXTXT[a.fix] + ' • cor ' + (a.corFix || '').toLowerCase(), '• Cortina: ' + compTxt(a), '• Prega: ' + pregaTxt(a) + (a.comp === 'completa' ? ' (tecido de acabamento)' : '')];
   if (a.comp !== 'forro') l.push('• Franzimento' + (a.comp === 'completa' ? ' do acabamento' : '') + ': ' + frTxt(a));
   if (temAcab(a)) l.push('• Tecido: ' + TECIDO + ' ' + CORES[a.cor][0].toLowerCase());
-  if (temForro(a)) l.push('• Forro: ' + forroTxt(a) + ' • cor ' + (a.corForro || '').toLowerCase() + (a.comp === 'completa' ? ' • franzido wave' : '') + ' • franzimento fixo ' + forroFr(a));
+  if (temForro(a)) l.push('• Forro: ' + forroTxt(a) + ' • cor ' + (a.corForro || '').toLowerCase() + (a.comp === 'completa' ? ' • franzido suíço' : '') + ' • franzimento fixo ' + forroFr(a));
   return l;
 }
 
@@ -394,7 +394,7 @@ function motor() {
                   e.finish=nm;e.finishColor=c;const k=resolveOfficialFabric('TECIDO DE ACABAMENTO',nm,c,a.h);e.finishProductId=k&&k.id;e.finishPleat=PREGA[a.prega];e.finishGather=FR[a.fr];}
                 if(a.comp!=='acabamento'){const nm=nomes('TECIDO DE FORRO').find(FORRO[a.forro]);const c=nm&&acha(cores('TECIDO DE FORRO',nm),a.corForro);if(!c)throw new Error('forro');
                   e.lining=nm;e.liningColor=c;const k=resolveOfficialFabric('TECIDO DE FORRO',nm,c,a.h);e.liningProductId=k&&k.id;
-                  e.liningPleat=a.comp==='completa'?'WAVE':PREGA[a.prega];e.liningGather=a.comp==='forro'&&a.prega==='sobreposta'?'4.0':a.forro==='leve'?'2.0':'1.5';}
+                  e.liningPleat=a.comp==='completa'?'FRANZIDO SUÍÇO':PREGA[a.prega];e.liningGather=a.comp==='forro'&&a.prega==='sobreposta'?'4.0':a.forro==='leve'?'2.0':'1.5';}
                 if(a.fix==='teto'){const r=officialSwissRails().filter(p=>N(p.product_name)===N('TRILHO DUPLO ESPAÇADO'));const rail=r.find(p=>N(p.color)===N(a.corFix));if(!rail)throw new Error('trilho');e.fixation='TRILHO SUÍÇO';e.railProductId=rail.id;e.railInternalCode=rail.internal_code;e.railProductName=rail.product_name;e.fixColor=rail.color;}
                 else{const cs=[...new Set((priceProducts||[]).filter(p=>N(p.product_name)===N('VARÃO WAVE 28')).map(p=>p.color))];const c=acha(cs,a.corFix);if(!c)throw new Error('varao');e.fixation='VARÃO WAVE';e.fixColor=c;}
                 return e;}
@@ -532,5 +532,7 @@ document.addEventListener('click', e => {
 });
 $('#t3 [data-next]').textContent = 'INFORMAR AMBIENTES';
 $('#cidade').addEventListener('change', () => { $('#outraW').hidden = (document.querySelector('input[name=cid]:checked') || {}).value !== 'fora'; });
+// botão discreto do WhatsApp em todas as telas
+$('#waFlut').addEventListener('click', function () { this.href = 'https://wa.me/' + WHATS + '?text=' + encodeURIComponent('Olá! Estou no configurador de cortinas do site' + (cli.nome ? ' (sou ' + cli.nome + ')' : '') + ' e tenho uma dúvida.'); });
 tela(1);
 })();
