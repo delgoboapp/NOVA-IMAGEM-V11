@@ -128,7 +128,7 @@ async function importCsv(env,report,text){
   const prevAt=await getState(env,'mp_balance_at'),prevEnd=await getState(env,'last_import_end'),prevId=Number(await getState(env,'mp_balance_report')||0);
   const mpEnd=report.mp_end||report.end_date,mpId=Number(report.mp_id||0);
   const newer=!prevAt||Date.parse(mpEnd)>Date.parse(prevAt)||(Math.abs(Date.parse(mpEnd)-Date.parse(prevAt))<2000&&mpId>=prevId);
-  if(final!==null&&newer){await setState(env,'mp_balance',final);await setState(env,'mp_balance_at',mpEnd);await setState(env,'mp_balance_report',mpId);await setState(env,'mp_balance_seen',now)}
+  if(final!==null&&newer){await setState(env,'mp_balance',final);await setState(env,'mp_balance_at',mpEnd);await setState(env,'mp_balance_report',mpId);await setState(env,'mp_balance_seen',report.mp_generated||now)}
   if(!prevEnd||Date.parse(report.end_date)>Date.parse(prevEnd))await setState(env,'last_import_end',report.end_date);
   return {rows:total,new:fresh,initial,final};
 }
@@ -157,7 +157,9 @@ async function checkReports(env){
     const r=await mp(env,'/v1/account/release_report/'+encodeURIComponent(file),{},true);
     if(!r.ok){await env.DB.prepare('UPDATE ni_mp_reports SET error=? WHERE id=?').bind(`Relatório ${file} encontrado, download ainda não liberado (HTTP ${r.status}${it.status?', status '+it.status:''}). Tentando de novo.`,rep.id).run();continue}
     await env.DB.prepare('UPDATE ni_mp_reports SET file_name=? WHERE id=?').bind(file,rep.id).run();
-    await importCsv(env,{...rep,file_name:file,mp_end:it.end_date,mp_id:it.id},await r.text());imported++;
+    // "Saldo em" = quando o MP GEROU o relatório (os dados vão até ali), não quando o sistema baixou.
+    const gen=[it.date_created,it.generation_date,it.last_modified].map(x=>Date.parse(x||'')).find(x=>x>0);
+    await importCsv(env,{...rep,file_name:file,mp_end:it.end_date,mp_id:it.id,mp_generated:gen?new Date(gen).toISOString():rep.requested_at},await r.text());imported++;
   }
   return {pending:pending.length-imported,imported};
 }
