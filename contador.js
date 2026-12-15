@@ -60,16 +60,30 @@
    card('Cortinas feitas',r.cortinas,r.completas+' completas (forro + acabamento) • '+r.soAcab+' só acabamento • '+r.soForro+' só forro')+(r.persianas?card('Persianas',r.persianas,'nos pedidos'):'')+'</div>'+
    tabela(r.acab,'Tecidos mais vendidos • a) Acabamento')+'<div style="height:14px"></div>'+tabela(r.forro,'Tecidos mais vendidos • b) Forro');
  }
+ const PERTXT={mes:'Este mês',mesant:'Mês passado',ano:'Este ano','12m':'Últimos 12 meses',tudo:'Todo o período',custom:'Período escolhido'};
+ function pdf(){
+  const r=contar(),fd=d=>d.startsWith('0000')||d.startsWith('9999')?'':d.split('-').reverse().join('/');
+  const periodo=PERTXT[per]+(fd(r.f[0])?' • '+fd(r.f[0])+' a '+fd(r.f[1]):'');
+  const kp=(t,v,s)=>'<td style="border:1px solid #c7d8d6;padding:8px 10px;vertical-align:top;width:25%"><small style="color:#5c7574;text-transform:uppercase;font-size:8pt">'+t+'</small><div style="font-size:18pt;font-weight:700;color:#075b5b">'+num(v)+'</div>'+(s?'<small style="color:#5c7574">'+s+'</small>':'')+'</td>';
+  const tb=(l,t)=>{const tot=l.reduce((a,x)=>a+x.metros,0)||1,max=l[0]?.metros||1;return '<div class="section-title">▪ &nbsp; '+t+'</div>'+(l.length?'<table class="ct-t"><thead><tr><th>#</th><th>TECIDO</th><th>COR</th><th>METROS</th><th>%</th><th>AMBIENTES</th><th style="width:28%"></th></tr></thead><tbody>'+l.slice(0,15).map((x,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(x.nome)+'</b></td><td>'+esc(x.cor||'—')+'</td><td>'+num(x.metros,1)+' m</td><td>'+num(x.metros/tot*100,0)+'%</td><td>'+x.amb+'</td><td><div style="height:9px;border-radius:5px;background:#075b5b;-webkit-print-color-adjust:exact;print-color-adjust:exact;width:'+Math.max(2,x.metros/max*100)+'%"></div></td></tr>').join('')+'</tbody></table>':'<p>Nenhum pedido com este tipo de tecido no período.</p>')};
+  const html='<style>.ct-t{width:100%;border-collapse:collapse;margin-bottom:6px}.ct-t th{background:#eef6f5;color:#075b5b;font-size:8.5pt;text-align:left;border:1px solid #c7d8d6;padding:5px 6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ct-t td{border:1px solid #c7d8d6;padding:5px 6px;font-size:9.5pt}.ct-h{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #075b5b;padding-bottom:6px;margin:4px 0 8px}.ct-h h2{margin:0;color:#075b5b;font-size:15pt}</style>'+
+   '<div class="ct-h"><div><h2>CONTADOR • PRODUÇÃO E VENDAS</h2><strong>'+esc(periodo)+'</strong></div><div style="text-align:right"><small>Emitido em</small><div>'+new Date().toLocaleDateString('pt-BR')+'</div></div></div>'+
+   '<div class="section-title">▪ &nbsp; Resumo</div><table style="width:100%;border-collapse:collapse;-webkit-print-color-adjust:exact;print-color-adjust:exact"><tr>'+kp('Clientes atendidos',r.clientes,'com orçamento ou pedido')+kp('Orçamentos feitos',r.orcamentos)+kp('Pedidos feitos',r.pedidos,r.orcamentos?'conversão '+num(r.pedidos/r.orcamentos*100,0)+'%':'')+kp('Ambientes feitos',r.ambientes,'nos pedidos')+'</tr><tr>'+kp('Cortinas feitas',r.cortinas,r.completas+' completas • '+r.soAcab+' só acabamento • '+r.soForro+' só forro')+kp('Persianas',r.persianas,'nos pedidos')+'<td colspan="2" style="border:1px solid #c7d8d6;padding:8px 10px;font-size:9pt;color:#5c7574">Cortina completa conta 2 (forro + acabamento). Orçamentos pela data do orçamento; pedidos, ambientes, cortinas e tecidos pela data do pedido.</td></tr></table>'+
+   tb(r.acab,'Tecidos mais vendidos • a) Acabamento')+tb(r.forro,'Tecidos mais vendidos • b) Forro')+
+   '<p style="margin-top:14px;font-size:8.5pt;color:#5c7574">Nova Imagem Cortinas e Persianas • Av. Bonifácio Vilela, 170 — Centro — Ponta Grossa/PR • Relatório gerado pelo ERP Nova Imagem.</p>';
+  printWindow(html);
+ }
  function view(){
   const div=document.getElementById('view-'+ID);if(!div)return;
   div.innerHTML='<header class="topbar"><div><h1>Contador</h1><p>Números da produção e das vendas no período.</p></div><div class="actions no-print">'+
    '<select id="ctPer" class="btn secondary"><option value="mes">Este mês</option><option value="mesant">Mês passado</option><option value="ano">Este ano</option><option value="12m">Últimos 12 meses</option><option value="tudo">Tudo</option><option value="custom">Escolher datas</option></select> '+
-   '<span id="ctDatas" style="display:none"><input type="date" id="ctDe" class="btn secondary"> <input type="date" id="ctAte" class="btn secondary"></span></div></header><div id="ctBody"></div>';
+   '<span id="ctDatas" style="display:none"><input type="date" id="ctDe" class="btn secondary"> <input type="date" id="ctAte" class="btn secondary"></span> <button id="ctPdf" class="btn primary" type="button">EXPORTAR PDF</button></div></header><div id="ctBody"></div>';
   const sp=document.getElementById('ctPer');sp.value=per;
   const show=()=>{document.getElementById('ctDatas').style.display=per==='custom'?'':'none'};show();
   sp.onchange=e=>{per=e.target.value;show();draw()};
   document.getElementById('ctDe').value=de;document.getElementById('ctAte').value=ate;
   document.getElementById('ctDe').onchange=e=>{de=e.target.value;draw()};document.getElementById('ctAte').onchange=e=>{ate=e.target.value;draw()};
+  document.getElementById('ctPdf').onclick=pdf;
   draw();
  }
  const setViewOrig=setView;
