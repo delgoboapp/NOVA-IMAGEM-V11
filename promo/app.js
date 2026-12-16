@@ -55,6 +55,7 @@ function promoActions(p,ph){
   const b=[];
   if(ph.code==='retirada_encerrada'){b.push(`<button class="btn green" data-act="extend" data-id="${p.id}">REATIVAR PROMOÇÃO</button>`,`<button class="btn red" data-act="deactivate" data-id="${p.id}">DESATIVAR PROMOÇÃO</button>`)}
   else if(!ph.finalized){b.push(p.active?`<button class="btn red" data-act="deactivate" data-id="${p.id}">DESATIVAR PROMOÇÃO</button>`:`<button class="btn green" data-act="activate" data-id="${p.id}">ATIVAR PROMOÇÃO</button>`)}
+  b.push(`<button class="btn red" data-act="delete" data-id="${p.id}" title="Apaga a promoção de vez">EXCLUIR PROMOÇÃO</button>`); // V19.8.3
   return b.join('');
 }
 function bindPromoActions(root){
@@ -64,6 +65,7 @@ function bindPromoActions(root){
     if(act==='activate'){const other=(dash?.promos||[]).find(x=>x.active&&x.id!==id);if(other&&!confirm(`Só pode haver uma promoção ativa. "${other.name}" será desativada. Continuar?`))return;await post({action:'promo_activate',id});toast('Promoção ativada.')}
     if(act==='deactivate'){const p=(dash?.promos||[]).find(x=>x.id===id)||detail?.promo;const closing=(p?.phase||detail?.phase)?.code==='retirada_encerrada';if(!confirm(closing?'Encerrar a promoção de vez? Ninguém poderá mais dar baixa.':'Desativar a promoção? O botão PROMO some do ERP.'))return;await post({action:'promo_deactivate',id});toast(closing?'Promoção finalizada.':'Promoção desativada.')}
     if(act==='extend')return extendModal(id);
+    if(act==='delete')return deletePromo(id); // V19.8.3
     reload();
   },btn));
 }
@@ -249,7 +251,7 @@ function promoModal(p){
     const body={action:'promo_save',id:p?.id,partner_id:$('f_partner').value,name:$('f_name').value,gift_name:$('f_gift').value,gift_description:$('f_desc').value,gift_value:$('f_val').value,rule:$('f_rule').value,max_per_client:$('f_max').value,gift_limit:$('f_lim').value,valid_from:$('f_vf').value,valid_to:$('f_vt').value,pickup_date:$('f_pd').value,pickup_start:$('f_ps').value,pickup_end:$('f_pe').value,msg_template:$('f_msg').value,reminder_template:$('f_rem').value};
     $('sv').disabled=true;try{const j=await post(body);detail=j;closeModal();toast('Promoção salva.');go('promo',j.id||p.id)}catch(e){$('me').textContent=e.message}finally{$('sv').disabled=false}
   };
-  if($('del'))$('del').onclick=()=>run(async()=>{if(!confirm('Excluir esta promoção?'))return;dash=await post({action:'promo_delete',id:p.id});closeModal();go('promos')});
+  if($('del'))$('del').onclick=()=>run(async()=>{if(!confirm('Excluir esta promoção?'))return;dash=await post({action:'promo_delete',id:p.id,force:true});closeModal();detail=null;go('promos')});
 }
 
 function partnerModal(pa){
@@ -289,6 +291,19 @@ function loginModal(pa){
   };
 }
 
+// V19.8.3: excluir promoção pelo botão. Sem clientes: só confirma. Com clientes: baixa backup e pede para digitar EXCLUIR.
+async function deletePromo(id){
+  const p=(detail?.promo?.id===id?{...detail.promo,summary:detail.summary}:null)||(dash?.promos||[]).find(x=>x.id===id);
+  const name=p?.name||'esta promoção',s=p?.summary||{},clients=Number(s.clients)||0,ret=Number(s.retirados)||0;
+  if(!clients&&!ret){if(!confirm(`Excluir "${name}"? Isso não pode ser desfeito.`))return}
+  else{
+    if(!confirm(`"${name}" tem ${clients} cliente(s) e ${ret} brinde(s) retirado(s).\n\nExcluir apaga a promoção, os vouchers e as retiradas. Antes, o sistema baixa um backup automaticamente. Continuar?`))return;
+    await downloadBackup('ANTES-DE-EXCLUIR-');
+    if((prompt('Para confirmar, digite EXCLUIR:')||'').trim().toUpperCase()!=='EXCLUIR'){toast('Exclusão cancelada.');return}
+  }
+  dash=await post({action:'promo_delete',id,force:true});
+  detail=null;toast('Promoção excluída.');go('promos');
+}
 async function downloadBackup(prefix){
   const bk=await api({},'?export=1');
   const blob=new Blob([JSON.stringify(bk,null,1)],{type:'application/json'});

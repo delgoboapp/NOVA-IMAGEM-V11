@@ -181,9 +181,15 @@ export async function onRequest({env,request}){
         return json({ok:true,id,...(await detail(env,id))});
       }
       case 'promo_delete':{
+        await promoReq();
         const n=(await env.DB.prepare('SELECT COUNT(*) AS n FROM ni_pp_vouchers WHERE promo_id=?').bind(pid).first())?.n;
-        if(Number(n))return error('Essa promoção já tem clientes. Ela não pode ser excluída, só desativada.');
-        await env.DB.prepare('DELETE FROM ni_pp_promos WHERE id=?').bind(pid).run();
+        // V19.8.3: com clientes só exclui com force:true (o portal pede para digitar EXCLUIR e baixa um backup antes).
+        if(Number(n)&&b.force!==true)return error('Essa promoção já tem clientes. Confirme a exclusão total para apagar a promoção com vouchers e retiradas.');
+        await env.DB.batch([ // tudo ou nada
+          env.DB.prepare('DELETE FROM ni_pp_retiradas WHERE promo_id=?').bind(pid),
+          env.DB.prepare('DELETE FROM ni_pp_vouchers WHERE promo_id=?').bind(pid),
+          env.DB.prepare('DELETE FROM ni_pp_promos WHERE id=?').bind(pid)
+        ]);
         return json({ok:true,...(await dashboard(env))});
       }
       case 'promo_activate':{
