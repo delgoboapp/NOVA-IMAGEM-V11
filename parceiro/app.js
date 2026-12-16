@@ -45,7 +45,7 @@ function render(){
   const many=list.promos.length>1?`<div class="panel"><label for="sel">Promoção</label><select id="sel">${list.promos.map(x=>`<option value="${esc(x.id)}" ${x.id===p.id?'selected':''}>${esc(x.name)} — ${esc(x.phase.label)}</option>`).join('')}</select></div>`:'';
   let pickup;
   if(ph.pickupOpen)pickup=`<div class="panel"><h2 class="display" style="font-size:22px;margin-bottom:12px">RETIRADA DE BRINDE</h2>
-    <form class="pick" id="pf"><div><label for="v">Nº do voucher</label><input id="v" inputmode="numeric" autocomplete="off" required placeholder="000000"></div><div><label for="k">4 últimos dígitos do CPF</label><input id="k" inputmode="numeric" maxlength="4" autocomplete="off" required placeholder="0000"></div><button class="btn pbtn" id="chk">CONFERIR</button></form>
+    <form class="pick" id="pf"><div class="srch"><label for="v">Nome do cliente ou nº do voucher</label><input id="v" autocomplete="off" required placeholder="Digite o nome ou o voucher" role="combobox" aria-autocomplete="list" aria-controls="sug" aria-expanded="false"><div id="sug" class="sug hidden" role="listbox"></div></div><div><label for="k">4 últimos dígitos do CPF</label><input id="k" inputmode="numeric" maxlength="4" autocomplete="off" required placeholder="0000"></div><button class="btn pbtn" id="chk">CONFERIR</button></form>
     <p class="err" id="pe" role="alert"></p><div id="found"></div><p class="hint">Retirada liberada até ${esc(ph.pickupUntil.slice(11))} de ${date(p.pickup_date)}.</p></div>`;
   else if(ph.finalized||ph.pickupClosed)pickup=`<div class="closed">RETIRADAS ENCERRADAS. O sistema de retirada foi desativado no horário limite.</div>`;
   else pickup=`<div class="panel"><b>Retiradas em ${date(p.pickup_date)}, das ${hora(p.pickup_start)} às ${hora(p.pickup_end)}.</b><p class="hint">O campo de retirada aparece aqui automaticamente nesse horário. Fora dele não é possível retirar.</p></div>`;
@@ -64,16 +64,39 @@ function render(){
   </tbody></table></div>`;
   bindTop();
   if($('sel'))$('sel').onchange=async()=>{promoId=$('sel').value;start()};
-  if($('pf'))$('pf').onsubmit=lookup;
+  if($('pf')){$('pf').onsubmit=lookup;setupSearch()}
 }
 function bindTop(){
   $('out').onclick=()=>logout();
   if($('exp'))$('exp').onclick=()=>printDoc('Relatório — '+detail.promo.name,reportHTML({...detail,partner:me},{partnerView:true}));
 }
 
+/* busca por nome ou voucher: mostra os clientes que batem; o parceiro escolhe um */
+let chosen=null;
+const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+function matches(q){
+  const n=norm(q),d=q.replace(/\D/g,'');if(!n)return [];
+  return detail.vouchers.filter(v=>(d&&d===q.trim().replace(/\s/g,'')&&String(v.order_no).includes(String(Number(d))))||norm(v.client).includes(n)).slice(0,8);
+}
+function setupSearch(){
+  const inp=$('v'),box=$('sug');
+  const pick=v=>{chosen=v;inp.value=`${v.client} — voucher ${voucher(v.order_no)}`;box.classList.add('hidden');inp.setAttribute('aria-expanded','false');$('k').focus()};
+  inp.oninput=()=>{
+    chosen=null;$('found').innerHTML='';$('pe').textContent='';
+    const list=matches(inp.value);
+    if(!inp.value.trim()){box.classList.add('hidden');return}
+    box.innerHTML=list.length?list.map((v,i)=>{const f=v.kits-v.retirados;return `<button type="button" role="option" data-i="${i}"><b>${esc(v.client)}</b><span>voucher ${voucher(v.order_no)} • ${f>0?f+' para retirar':'já retirado'}</span></button>`}).join(''):'<p>Nenhum cliente encontrado.</p>';
+    box.classList.remove('hidden');inp.setAttribute('aria-expanded','true');
+    box.querySelectorAll('button').forEach(b=>b.onclick=()=>pick(list[Number(b.dataset.i)]));
+  };
+  inp.onkeydown=e=>{if(e.key==='Enter'&&!chosen){const l=matches(inp.value);if(l.length===1){e.preventDefault();pick(l[0])}}if(e.key==='Escape')box.classList.add('hidden')};
+  document.addEventListener('click',e=>{if(!e.target.closest('.srch'))box.classList.add('hidden')});
+}
 async function lookup(ev){
-  ev.preventDefault();$('pe').textContent='';$('found').innerHTML='';$('chk').disabled=true;
-  const order=$('v').value,key=$('k').value;
+  ev.preventDefault();$('pe').textContent='';$('found').innerHTML='';
+  if(!chosen){const l=matches($('v').value);if(l.length===1)chosen=l[0];else{$('pe').textContent=l.length?'Mais de um cliente encontrado: escolha um na lista.':'Cliente ou voucher não encontrado nesta promoção.';return}}
+  $('chk').disabled=true;
+  const order=chosen.order_no,key=$('k').value;
   try{
     const j=await post({action:'lookup',promo:detail.promo.id,order,key});found={...j.voucher,key};
     const v=found;
@@ -86,7 +109,7 @@ async function confirmRet(){
   $('ok').disabled=true;
   try{
     detail=await post({action:'retirada',promo:detail.promo.id,order:found.order_no,key:found.key,qty:$('q')?$('q').value:found.falta});
-    toast(`Retirada registrada: ${found.client}.`);found=null;render();$('v')?.focus();
+    toast(`Retirada registrada: ${found.client}.`);found=null;chosen=null;render();$('v')?.focus();
   }catch(e){$('pe').textContent=e.message;$('ok').disabled=false}
 }
 

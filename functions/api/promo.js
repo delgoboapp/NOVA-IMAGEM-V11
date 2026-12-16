@@ -2,6 +2,8 @@
 // GET  /api/promo               → painel: parceiros + promoções (fase e resumo)
 // GET  /api/promo?promo=ID      → promoção aberta: dados, parceiro, vouchers, retiradas
 // GET  /api/promo?current=1     → promoção ativa para o botão PROMO do ERP
+// GET  /api/promo?export=1      → BACKUP JSON PROMO (todas as tabelas do portal)
+// POST {action:'import',backup}  → SUBIR JSON PROMO (substitui tudo pelo backup)
 // POST /api/promo {action,...}  → ver "switch" abaixo
 import {verifyToken,readDB} from './_shared.js';
 import {OWNER,error,json,setup,phase,summary,getPromo,getPartner,publicPartner,syncCancelled,doRetirada,kitsFor,digits,uid,hashPartnerPass,nowLocal,DEFAULT_MSG,DEFAULT_REMINDER} from './_promo-lib.js';
@@ -26,6 +28,28 @@ async function detail(env,id){
   const vouchers=(await env.DB.prepare('SELECT * FROM ni_pp_vouchers WHERE promo_id=? ORDER BY cancelled_at IS NOT NULL, added_at DESC').bind(id).all()).results||[];
   const retiradas=(await env.DB.prepare('SELECT r.*,v.client FROM ni_pp_retiradas r LEFT JOIN ni_pp_vouchers v ON v.promo_id=r.promo_id AND v.order_no=r.order_no WHERE r.promo_id=? ORDER BY r.at').bind(id).all()).results||[];
   return {promo:{...p,contract_fields:safeJSON(p.contract_fields),msg_template:p.msg_template||DEFAULT_MSG,reminder_template:p.reminder_template||DEFAULT_REMINDER},partner,phase:phase(p),summary:await summary(env,p),vouchers,retiradas,now:nowLocal()};
+}
+/* ---------- backup ---------- */
+const TABLES={
+  ni_pp_partners:['id','name','legal_name','cnpj','phone','email','address','color','logo','login','pass_hash','pass_salt','created_at','updated_at'],
+  ni_pp_promos:['id','partner_id','name','gift_name','gift_description','gift_value','rule','max_per_client','gift_limit','valid_from','valid_to','pickup_date','pickup_start','pickup_end','extended_until','active','finalized_at','msg_template','reminder_template','contract_fields','contract_text','created_at','updated_at'],
+  ni_pp_vouchers:['promo_id','order_no','client','document','phone','order_value','kits','kits_auto','retirados','cancelled_at','msg_sent_at','reminder_sent_at','added_at','added_by'],
+  ni_pp_retiradas:['id','promo_id','order_no','qty','at','by','by_kind']
+};
+async function exportAll(env){
+  const tables={};
+  for(const [t,cols] of Object.entries(TABLES))tables[t]=(await env.DB.prepare(`SELECT ${cols.join(',')} FROM ${t}`).all()).results||[];
+  return {format:'nova-imagem-portal-promocional',version:1,exported_at:isoNow(),counts:Object.fromEntries(Object.entries(tables).map(([k,v])=>[k,v.length])),tables};
+}
+async function importAll(env,bk){
+  if(!bk||bk.format!=='nova-imagem-portal-promocional'||!bk.tables)throw new Error('Arquivo inválido: não é um BACKUP JSON PROMO.');
+  for(const t of Object.keys(TABLES))if(!Array.isArray(bk.tables[t]))throw new Error('Backup incompleto: falta '+t+'.');
+  if(!bk.tables.ni_pp_partners.length)throw new Error('Backup sem parceiros: parece vazio. Nada foi alterado.');
+  const st=[];
+  for(const t of ['ni_pp_retiradas','ni_pp_vouchers','ni_pp_promos','ni_pp_partners'])st.push(env.DB.prepare(`DELETE FROM ${t}`));
+  for(const [t,cols] of Object.entries(TABLES))for(const row of bk.tables[t])st.push(env.DB.prepare(`INSERT INTO ${t}(${cols.join(',')}) VALUES(${cols.map(()=>'?').join(',')})`).bind(...cols.map(c=>row[c]===undefined?null:row[c])));
+  await env.DB.batch(st); // tudo ou nada
+  return Object.fromEntries(Object.keys(TABLES).map(t=>[t,bk.tables[t].length]));
 }
 const safeJSON=s=>{try{return JSON.parse(s||'{}')||{}}catch{return {}}};
 
@@ -87,6 +111,7 @@ export async function onRequest({env,request}){
   const url=new URL(request.url);
   if(request.method==='GET'){
     if(url.searchParams.get('current'))return json(await current(env));
+    if(url.searchParams.get('export'))return json(await exportAll(env));
     const id=url.searchParams.get('promo');
     if(id){const d=await detail(env,id);return d?json(d):error('Promoção não encontrada.',404)}
     return json(await dashboard(env));
@@ -222,6 +247,10 @@ export async function onRequest({env,request}){
         await promoReq();const col=b.kind==='reminder'?'reminder_sent_at':'msg_sent_at';
         await env.DB.prepare(`UPDATE ni_pp_vouchers SET ${col}=? WHERE promo_id=? AND order_no=?`).bind(isoNow(),pid,String(Number(digits(b.order)))).run();
         return back();
+      }
+      case 'import':{
+        let counts;try{counts=await importAll(env,b.backup)}catch(e){return error(/^(Arquivo|Backup)/.test(e.message)?e.message:'O backup tem dados inconsistentes e não foi aplicado. Nada foi alterado.')}
+        return json({ok:true,imported:counts,...(await dashboard(env))});
       }
       default:return error('Ação desconhecida.');
     }

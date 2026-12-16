@@ -71,7 +71,7 @@ function bindPromoActions(root){
 /* ---------- TELA INICIAL ---------- */
 function renderHome(){
   const active=(dash.promos||[]).find(p=>p.active)||(dash.promos||[]).find(p=>['retirada_aberta','retirada_encerrada','aguardando_retirada'].includes(p.phase.code));
-  let html=`<div class="page-head"><div><h1>TELA INICIAL</h1><p>${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</p></div><div class="actions"><button class="btn primary" id="newPromo">NOVA PROMOÇÃO</button></div></div>`;
+  let html=`<div class="page-head"><div><h1>TELA INICIAL</h1><p>${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</p></div><div class="actions"><button class="btn ghost" id="bkDown">BACKUP JSON PROMO</button><button class="btn ghost" id="bkUp">SUBIR JSON PROMO</button><button class="btn primary" id="newPromo">NOVA PROMOÇÃO</button></div></div>`;
   if(!active){html+=`<div class="card empty">Nenhuma promoção em andamento. Crie uma ou ative uma em PROMOÇÕES.</div>`}
   else{
     const s=active.summary,pa=partnerOf(active.partner_id);
@@ -85,8 +85,17 @@ function renderHome(){
     </div>
     <div class="card" style="margin-top:14px"><h3 class="display" style="font-size:18px">RETORNO DA PROMOÇÃO</h3><p style="font-size:20px;margin:8px 0 0"><b>${money(s.vendas)}</b> em pedidos para <b>${money(s.previsto)}</b> em brindes${ratio?` — cada R$ 1 em brinde trouxe <b>R$ ${ratio.toLocaleString('pt-BR')}</b> em vendas`:''}.</p></div>`;
   }
-  $('main').innerHTML=html;
+  $('main').innerHTML=html+`<input type="file" id="bkFile" accept="application/json,.json" class="hidden">`;
   $('newPromo').onclick=()=>promoModal();
+  $('bkDown').onclick=()=>run(()=>downloadBackup(''),$('bkDown'));
+  $('bkUp').onclick=()=>{if(confirm('SUBIR JSON PROMO substitui TODAS as promoções, parceiros, vouchers e retiradas pelo conteúdo do arquivo.\n\nAntes, o sistema baixa automaticamente um backup do estado atual. Continuar?'))run(async()=>{await downloadBackup('ANTES-DE-SUBIR-');$('bkFile').value='';$('bkFile').click()},$('bkUp'))};
+  $('bkFile').onchange=()=>run(async()=>{
+    const f=$('bkFile').files[0];if(!f)return;
+    let bk;try{bk=JSON.parse(await f.text())}catch{throw new Error('Arquivo inválido: não é um JSON.')}
+    const c=bk.counts||{};
+    if(!confirm(`Restaurar o backup de ${bk.exported_at?dateTime(bk.exported_at):'data desconhecida'}?\n\n${c.ni_pp_partners??'?'} parceiro(s), ${c.ni_pp_promos??'?'} promoção(ões), ${c.ni_pp_vouchers??'?'} voucher(s), ${c.ni_pp_retiradas??'?'} retirada(s).\n\nO que está hoje no portal será substituído.`))return;
+    dash=await post({action:'import',backup:bk});toast('Backup restaurado.');renderHome();
+  });
   bindPromoActions($('main'));
 }
 
@@ -280,6 +289,14 @@ function loginModal(pa){
   };
 }
 
+async function downloadBackup(prefix){
+  const bk=await api({},'?export=1');
+  const blob=new Blob([JSON.stringify(bk,null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=`backup-promo-${prefix}${new Date().toISOString().slice(0,16).replace(/[T:]/g,'-')}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  toast('Backup baixado.');
+}
 /* reduz a logomarca para no máximo 600 px (cabe no banco) */
 function shrink(file){return new Promise((ok,fail)=>{const img=new Image();img.onload=()=>{const k=Math.min(1,600/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);let u=c.toDataURL('image/png');if(u.length>650000)u=c.toDataURL('image/webp',.9);if(u.length>650000)return fail(new Error('Imagem muito pesada. Use uma logomarca menor.'));URL.revokeObjectURL(img.src);ok(u)};img.onerror=()=>fail(new Error('Não consegui ler essa imagem.'));img.src=URL.createObjectURL(file)})}
 

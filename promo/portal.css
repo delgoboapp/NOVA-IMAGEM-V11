@@ -114,3 +114,43 @@ legend{font-weight:800;font-size:12px;letter-spacing:.8px;padding:0 6px}
   table.list td[data-l]::before{content:attr(data-l);display:block;color:var(--muted);font-size:11px;letter-spacing:.8px;margin-bottom:3px;font-weight:700}
   table.list td.full{grid-column:1/-1}
 }
+/* assinatura */
+.sign{margin:14px 0 0;text-align:center;font-size:12px;letter-spacing:.8px;color:var(--muted)}
+.sign b{letter-spacing:2px;color:var(--ink)}
+.side-sign{color:#9cc7bf;margin:6px 0 0}.side-sign b{color:#fff}
+.pfoot{color:#8a8a8a;padding:0 16px 24px}.pfoot b{color:#fff}
+@media(max-width:760px){.side-sign{display:none}}
+
+/* ===== V19.8.1 — login no padrão STRATÉCHNE ===== */
+.slogin{--sn:#141d30;--sn2:#1f2b45;--sg:#b8976a;--sg2:#a3845a;--si:#f7f4ee;min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);background:var(--si);font-family:Jost,Inter,system-ui,sans-serif}
+.slogin-brand{background:radial-gradient(120% 90% at 15% 10%,var(--sn2) 0%,var(--sn) 60%);color:#fff;padding:56px clamp(28px,5vw,72px);display:flex;flex-direction:column;justify-content:center;gap:22px;position:relative;overflow:hidden}
+.slogin-brand::after{content:'';position:absolute;right:-1px;top:12%;bottom:12%;width:2px;background:linear-gradient(transparent,var(--sg),transparent)}
+.slogin-logo{width:min(420px,90%);height:auto}
+.slogin-pair{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.slogin-pair .slogin-logo{width:min(300px,70%)}
+.slogin-slash{font-size:54px;font-weight:300;color:var(--sg);line-height:1}
+.slogin-ni{display:flex;align-items:center;gap:12px}
+.slogin-ni img{width:54px;height:54px;border-radius:12px}
+.slogin-ni b{display:block;font-size:22px;font-weight:500;letter-spacing:4px}
+.slogin-ni span{display:block;font-size:11px;letter-spacing:3px;color:#c9cfdb}
+.slogin-kicker{margin:10px 0 0;color:var(--sg);font-size:13px;letter-spacing:5px;font-weight:600}
+.slogin-title{margin:0;font-size:clamp(26px,3vw,38px);font-weight:300;line-height:1.2;max-width:520px}
+.slogin-foot{margin:18px 0 0;font-size:12px;letter-spacing:3px;color:#8f99ad}
+.slogin-form{display:flex;align-items:center;justify-content:center;padding:40px 22px}
+.slogin-card{width:min(400px,100%);display:flex;flex-direction:column}
+.slogin-card .eyebrow{color:var(--sg2);letter-spacing:4px;font-size:11px;font-weight:600}
+.slogin-card h1{font-family:Jost,Inter,sans-serif;font-weight:400;font-size:34px;color:var(--sn);margin:8px 0 26px;letter-spacing:.5px}
+.slogin-card label{color:#4a5468;font-size:12px;letter-spacing:1.5px;font-weight:600;margin:14px 0 7px}
+.slogin-card input{background:#fff;border:1px solid #d9d2c4;border-radius:10px;padding:13px 14px;font-size:16px}
+.slogin-card input:focus{outline:2px solid var(--sg);border-color:transparent}
+.slogin-btn{margin-top:22px;background:var(--sn);color:#fff;border:0;border-radius:10px;min-height:50px;font:inherit;font-weight:600;letter-spacing:3px;cursor:pointer}
+.slogin-btn:hover{background:var(--sn2)}.slogin-btn:disabled{opacity:.6}
+.slogin-btn:focus-visible{outline:2px solid var(--sg);outline-offset:2px}
+.slogin-sign{margin-top:34px;display:flex;align-items:center;justify-content:center;gap:10px;color:#7a8396;font-size:11px;letter-spacing:2px}
+.slogin-sign img{height:26px;width:auto}
+@media(max-width:820px){.slogin{grid-template-columns:1fr}.slogin-brand{padding:32px 24px;gap:14px}.slogin-brand::after{display:none}.slogin-title{font-size:24px}.slogin-foot{display:none}.slogin-slash{font-size:40px}}
+/* assinatura com logo */
+.sign-logo{display:flex;align-items:center;justify-content:center;gap:8px}
+.sign-logo img{height:22px;width:auto}
+.side-logo{width:150px;height:auto;align-self:center;margin-top:2px}
+@media(max-width:760px){.side-logo{display:none}}

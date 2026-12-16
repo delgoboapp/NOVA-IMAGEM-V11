@@ -6,19 +6,27 @@
 <meta name="robots" content="noindex,nofollow">
 <title>Portal Promocional • Nova Imagem</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="portal.css?v=19.8.0">
 </head>
 <body>
-<div id="login" class="login-wrap hidden">
-  <form class="login-card" id="loginForm">
-    <p class="eyebrow">NOVA IMAGEM</p>
-    <h1>PORTAL PROMOCIONAL</h1>
-    <label for="lUser">Usuário</label><input id="lUser" autocomplete="username" required>
-    <label for="lPass">Senha</label><input id="lPass" type="password" autocomplete="current-password" required>
-    <p class="err" id="lErr" role="alert"></p>
-    <button class="btn primary block" id="lBtn">ENTRAR</button>
-  </form>
+<div id="login" class="slogin hidden">
+  <aside class="slogin-brand">
+    <img class="slogin-logo" src="logos/stratechne-branca.png" alt="Stratéchne — Estratégia, Gestão, Tecnologia">
+    <p class="slogin-kicker">PORTAL PROMOCIONAL</p>
+    <h2 class="slogin-title">Promoções em parceria, do voucher à retirada do brinde.</h2>
+  </aside>
+  <main class="slogin-form">
+    <form class="slogin-card" id="loginForm">
+      <p class="eyebrow">NOVA IMAGEM CORTINAS E PERSIANAS</p>
+      <h1>Acesso restrito</h1>
+      <label for="lUser">USUÁRIO</label><input id="lUser" autocomplete="username" required>
+      <label for="lPass">SENHA</label><input id="lPass" type="password" autocomplete="current-password" required>
+      <p class="err" id="lErr" role="alert"></p>
+      <button class="slogin-btn" id="lBtn">ENTRAR</button>
+      <div class="slogin-sign">DESENVOLVIDO POR <img src="logos/stratechne.png" alt="Stratéchne"></div>
+    </form>
+  </main>
 </div>
 
 <div id="app" class="shell hidden">
@@ -30,6 +38,8 @@
       <button data-nav="partners"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11a4 4 0 1 0-8 0M3 21a9 9 0 0 1 18 0M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>PARCEIROS</button>
     </nav>
     <button class="logout" id="logout" type="button">SAIR</button>
+    <p class="sign side-sign sign-logo"><span>Desenvolvido por</span></p>
+    <img class="side-logo" src="logos/stratechne-branca.png" alt="Stratéchne">
   </aside>
   <main id="main" class="main"></main>
 </div>
