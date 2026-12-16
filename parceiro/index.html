@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Portal do Parceiro • Nova Imagem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/promo/portal.css?v=19.8.0">
+<style>
+body{background:#0b0b0b}
+.pwrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+.ptop{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between;color:#fff;padding-bottom:16px;border-bottom:1px solid #262626;margin-bottom:18px}
+.ptop img{max-height:90px;max-width:260px;object-fit:contain}
+.ptop .who{font-family:Anton,Impact,sans-serif;letter-spacing:2px;font-size:22px}
+.ptop small{display:block;color:#aaa;font-family:Inter,sans-serif;letter-spacing:0;font-size:13px}
+.panel{background:#fff;border-radius:18px;padding:20px;margin-bottom:16px}
+.pick{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+@media(max-width:640px){.pick{grid-template-columns:1fr 1fr}.pick .btn{grid-column:1/-1}}
+.pick input{font-size:22px;font-weight:800;letter-spacing:2px;text-align:center}
+.found{margin-top:14px;border:2px solid var(--green);border-radius:14px;padding:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.found b{font-size:20px}
+.closed{background:#2a0d0d;color:#ffd5d2;border:1px solid #6b1c17;border-radius:14px;padding:16px;font-weight:700;margin-bottom:16px}
+.pbtn{background:var(--accent);color:#fff}
+.login-card .accent-bar{height:6px;border-radius:6px;background:var(--accent);margin:-8px 0 10px}
+</style>
+</head>
+<body>
+<div id="login" class="login-wrap hidden" style="background:#0b0b0b">
+  <form class="login-card" id="loginForm">
+    <p class="eyebrow">NOVA IMAGEM CORTINAS E PERSIANAS</p>
+    <h1>PORTAL DO PARCEIRO</h1>
+    <label for="lUser">Usuário</label><input id="lUser" autocomplete="username" required>
+    <label for="lPass">Senha</label><input id="lPass" type="password" autocomplete="current-password" required>
+    <p class="err" id="lErr" role="alert"></p>
+    <button class="btn primary block" id="lBtn">ENTRAR</button>
+  </form>
+</div>
+<div id="app" class="pwrap hidden"></div>
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="/promo/shared.js?v=19.8.0"></script>
+<script src="app.js?v=19.8.0"></script>
+</body>
+</html>

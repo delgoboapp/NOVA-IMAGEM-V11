@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Portal Promocional • Nova Imagem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="portal.css?v=19.8.0">
+</head>
+<body>
+<div id="login" class="login-wrap hidden">
+  <form class="login-card" id="loginForm">
+    <p class="eyebrow">NOVA IMAGEM</p>
+    <h1>PORTAL PROMOCIONAL</h1>
+    <label for="lUser">Usuário</label><input id="lUser" autocomplete="username" required>
+    <label for="lPass">Senha</label><input id="lPass" type="password" autocomplete="current-password" required>
+    <p class="err" id="lErr" role="alert"></p>
+    <button class="btn primary block" id="lBtn">ENTRAR</button>
+  </form>
+</div>
+
+<div id="app" class="shell hidden">
+  <aside class="side">
+    <div class="brand"><span>NOVA IMAGEM</span><b>PORTAL PROMOCIONAL</b></div>
+    <nav>
+      <button data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>TELA INICIAL</button>
+      <button data-nav="promos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 20V7M12 7H8a2 2 0 1 1 2-3c1 1 2 3 2 3zM12 7h4a2 2 0 1 0-2-3c-1 1-2 3-2 3z"/></svg>PROMOÇÕES</button>
+      <button data-nav="partners"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 11a4 4 0 1 0-8 0M3 21a9 9 0 0 1 18 0M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>PARCEIROS</button>
+    </nav>
+    <button class="logout" id="logout" type="button">SAIR</button>
+  </aside>
+  <main id="main" class="main"></main>
+</div>
+
+<div id="modal" class="modal hidden"><div class="modal-card" role="dialog" aria-modal="true" id="modalCard"></div></div>
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="shared.js?v=19.8.0"></script>
+<script src="app.js?v=19.8.0"></script>
+</body>
+</html>
