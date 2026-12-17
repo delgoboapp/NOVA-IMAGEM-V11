@@ -102,7 +102,7 @@ export async function onRequestGet(context){
   const u=await verifyToken(context.env,context.request);if(!u)return json({error:'Sessão inválida ou expirada.'},401);
   try{await ensure(context.env);
     if(new URL(context.request.url).searchParams.get('stats'))return json(await indicadores(context.env));
-    const {results}=await context.env.DB.prepare("SELECT id,grupo,created_at,status,nome,telefone,ambiente,largura,altura,fixacao,tecido,cor,forro,obs,COALESCE(origem,'CONFIGURADOR') origem,dados,completo FROM online_quotes WHERE status NOT IN ('RASCUNHO','EXCLUIDA') ORDER BY created_at DESC LIMIT 500").all();return json({items:results||[]})}
+    const {results}=await context.env.DB.prepare("SELECT id,grupo,created_at,status,nome,telefone,ambiente,largura,altura,fixacao,tecido,cor,forro,obs,COALESCE(origem,'CONFIGURADOR') origem,dados,completo FROM online_quotes WHERE status<>'EXCLUIDA' AND (status<>'RASCUNHO' OR COALESCE(origem,'')='LIA') ORDER BY COALESCE(updated_at,created_at) DESC LIMIT 500").all();return json({items:results||[]})}
   catch(e){return json({error:e.message},500)}
 }
 export async function onRequestPatch(context){
