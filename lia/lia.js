@@ -32,7 +32,7 @@
 
   function completo() {
     const todos = S.itens.concat(S.atual.produto ? [S.atual] : []);
-    return todos.length > 0 && todos.every(i => i.produto && i.ambiente && i.medidas) && !!S.cliente.nome;
+    return todos.length > 0 && todos.every(i => i.produto && i.medidas) && !!S.cliente.cidade && !!S.cliente.telefone;
   }
   function fecharItem() {
     if (S.atual.produto) S.itens.push(S.atual);
@@ -44,7 +44,18 @@
     if (S.ocupado) return;
     if (viaChip && texto === 'Ver modelos') { eu(texto); return mostrarModelos(); }
     eu(texto);
+    const tel = pegarTelefone(texto);
+    if (tel) S.cliente.telefone = tel;
     conversar();
+  }
+  // o telefone fica só aqui e na gravação do lead; para a IA ele vai mascarado como [número]
+  function pegarTelefone(t) {
+    const m = String(t).match(/(\+?\d[\d\s().-]{8,}\d)/);
+    if (!m) return '';
+    let d = m[1].replace(/\D/g, '');
+    if (d.startsWith('55') && d.length >= 12) d = d.slice(2);
+    if (d.length < 10 || d.length > 11) return '';
+    return '(' + d.slice(0, 2) + ') ' + (d.length === 11 ? d.slice(2, 7) + '-' + d.slice(7) : d.slice(2, 6) + '-' + d.slice(6));
   }
 
   async function conversar() {
@@ -70,7 +81,8 @@
     if (j.resposta) lia(j.resposta);
     if (j.mostrar === 'modelos') mostrarModelos(true);
     else if (j.mostrar && !S.fotosVistas[j.mostrar]) { S.fotosVistas[j.mostrar] = true; if (j.mostrar === 'bando') fotos(['bando.jpg', 'barra.jpg'], 'Com bandô × barra niveladora'); else galeria(j.mostrar); }
-    salvar(false);
+    const pronto = completo() || (j.acao === 'whats' && !!S.cliente.telefone);
+    salvar(pronto);
     if (j.acao === 'resumo') return mostrarResumo();
     if (j.acao === 'whats') { mostrarResumo(true); return; }
     setTimeout(() => entrada.focus(), 50);
@@ -118,8 +130,8 @@
     return todos.map(i => {
       const l = [];
       if (i.produto === 'Cortina') {
-        l.push([i.instalacao, i.aberturas && i.aberturas.toLowerCase(), i.canto && (i.canto.startsWith('Sim') ? 'de canto' : 'não é de canto')].filter(Boolean).join(' · '));
-        l.push([i.prega && ('Prega ' + i.prega.toLowerCase()), i.forro && ('Forro: ' + i.forro)].filter(Boolean).join(' · '));
+        l.push([i.instalacao, i.teto && ('teto: ' + i.teto), i.cortineiro, i.aberturas && i.aberturas.toLowerCase(), i.canto && (i.canto.startsWith('Sim') ? 'de canto' : 'não é de canto')].filter(Boolean).join(' · '));
+        l.push([i.tecido && ('Tecido: ' + i.tecido), i.prega && ('Prega ' + i.prega.toLowerCase()), i.forro && ('Forro: ' + i.forro)].filter(Boolean).join(' · '));
       } else {
         l.push([i.tipo, i.tecido, i.acabamento].filter(Boolean).join(' · '));
         if (i.motorizada) l.push('Motorizada: ' + (i.motorizada.startsWith('Sim') ? 'sim' : 'não'));
@@ -132,7 +144,9 @@
   function mensagemWhats() {
     const c = S.cliente;
     let m = 'Olá! Vim pelo chat do site (Lia).\n';
-    if (c.nome) m += '*Nome:* ' + c.nome + (c.bairro ? ' · *Bairro:* ' + c.bairro : '') + '\n';
+    if (c.nome) m += '*Nome:* ' + c.nome + '\n';
+    if (c.cidade || c.bairro) m += '*Cidade:* ' + [c.cidade, c.bairro].filter(Boolean).join(' · ') + '\n';
+    if (c.telefone) m += '*Telefone:* ' + c.telefone + '\n';
     itensTexto().forEach(it => { m += '\n*' + it.titulo + '*\n' + it.linhas.join('\n') + '\n'; });
     if (c.prazo) m += '\n*Prazo:* ' + c.prazo;
     if (!completo()) m += '\n\n(atendimento iniciado pelo chat, informações parciais)';
@@ -149,7 +163,7 @@
   }
 
   function mostrarResumo(semFala) {
-    if (!semFala) lia('Prontinho' + (S.cliente.nome ? ', ' + S.cliente.nome.split(' ')[0] : '') + '! Confira o resumo. Toque no botão e nossa equipe te responde no WhatsApp com o valor.');
+    if (!semFala && !S.cliente.telefone) lia('Prontinho' + (S.cliente.nome ? ', ' + S.cliente.nome.split(' ')[0] : '') + '! Confira o resumo. Toque no botão e nossa equipe te responde no WhatsApp com o valor.');
     if (!itensTexto().length) { botaoWhats('Abrir WhatsApp da loja'); return; }
     const card = el('div', 'lia-resumo');
     const h = el('div', 'lia-resumo-t'); h.textContent = 'RESUMO DA SUA COTAÇÃO'; card.appendChild(h);
@@ -160,7 +174,8 @@
       card.appendChild(b);
     });
     add(card);
-    botaoWhats();
+    if (S.cliente.telefone) { const p = el('div', 'lia-msg lia-dela'); p.textContent = 'Nossa equipe vai te chamar no WhatsApp ' + S.cliente.telefone + '. Se preferir, pode chamar agora:'; add(p); botaoWhats('Chamar a loja no WhatsApp agora'); }
+    else botaoWhats();
   }
 
   function oferecerWhats(msg, perguntarAntes) {
@@ -179,7 +194,7 @@
     if (!S.historico.some(h => h.de === 'cliente')) return; // só abriu o chat: ainda não conta
     clearTimeout(tSalvar);
     const corpo = () => JSON.stringify({ id: S.id, enviado: S.enviado, completo: completo(), passo: 'conversa',
-      cliente: S.cliente, itens: S.itens.concat(S.atual.produto ? [S.atual] : []), pagina: location.pathname });
+      cliente: S.cliente, itens: S.itens.concat(S.atual.produto ? [S.atual] : []), historico: S.historico.slice(-80), pagina: location.pathname });
     if (enviado && navigator.sendBeacon) return navigator.sendBeacon(API + '/lead', new Blob([corpo()], { type: 'application/json' }));
     tSalvar = setTimeout(() => fetch(API + '/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: corpo(), keepalive: true }).catch(() => {}), 800);
   }
