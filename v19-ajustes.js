@@ -405,7 +405,7 @@ if(typeof loadCloud==='function'){const prevLoad=loadCloud;loadCloud=async funct
         const same=rows.filter(r=>String(r.environment||'')===String(e.name||'')&&norm(r.product_name)==='DESLIZANTE WAVE');
         if(!same.length){
           const p=typeof officialSliderProduct==='function'?officialSliderProduct(e.fixColor):null;
-          if(p)rows.push({product_id:Number(p.id),internal_code:p.internal_code,product_name:p.product_name,color:p.color,unit:p.unit||'UN',qty:total,environment:e.name,source:'DESLIZANTE WAVE',cost:Number(p.cost||0),markup_percent:Number(p.markup_percent||0),price_cash:Number(p.price_cash||0),price_4x:Number(p.price_4x||0),price_18x:Number(p.price_18x||0)});
+          if(p)rows.push({product_id:Number(p.id),internal_code:p.internal_code,product_name:p.product_name,color:p.color,unit:p.unit||'UN',qty:total,environment:e.name,environments:e.name?[e.name]:[],source:'DESLIZANTE WAVE',cost:Number(p.cost||0),markup_percent:Number(p.markup_percent||0),price_cash:Number(p.price_cash||0),price_4x:Number(p.price_4x||0),price_18x:Number(p.price_18x||0)});
           continue;
         }
         if(String(same[0].product_id) in manual)continue;
@@ -414,5 +414,21 @@ if(typeof loadCloud==='function'){const prevLoad=loadCloud;loadCloud=async funct
       }
     }catch(err){console.warn('V19.0.1 deslizantes',err)}
     return rows;
+  };
+})();
+
+/* V19.8.1 — Conversão em pedido: toda linha da lista de materiais precisa ter "environments" (lista).
+   Linhas criadas por regras novas (ex.: deslizantes WAVE) vinham sem ela e travavam o GERAR PEDIDO
+   com "Cannot read properties of undefined (reading 'join')". */
+(function(){
+  if(typeof officialOrderRequirements!=='function')return;
+  const prev=officialOrderRequirements;
+  officialOrderRequirements=function(q){
+    const rows=prev.apply(this,arguments)||[];
+    for(const r of rows){
+      if(!r||typeof r!=='object')continue;
+      if(!Array.isArray(r.environments))r.environments=r.environment?[String(r.environment)]:[];
+    }
+    return rows.filter(r=>r&&typeof r==='object');
   };
 })();
