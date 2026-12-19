@@ -1,0 +1,13 @@
+Cole este trecho no SEU wrangler.jsonc, logo depois do bloco "d1_databases" (não apague nada do que já existe).
+Repare na vírgula depois do "]" que fecha o d1_databases.
+
+  "d1_databases": [
+    { ... o seu bloco atual, NÃO MEXA ... }
+  ],
+
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "agrovelyx-arquivos"
+    }
+  ]

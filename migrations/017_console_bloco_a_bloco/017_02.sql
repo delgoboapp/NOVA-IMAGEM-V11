@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS agv24_invoice_items (
+ id TEXT PRIMARY KEY,
+ invoice_id TEXT NOT NULL REFERENCES agv24_invoices(id),
+ farm_id TEXT NOT NULL REFERENCES farms(id),
+ item_number INTEGER NOT NULL,
+ product_code TEXT,
+ description TEXT NOT NULL,
+ ncm TEXT,
+ cfop TEXT,
+ unit TEXT,
+ quantity REAL NOT NULL DEFAULT 0,
+ unit_value REAL NOT NULL DEFAULT 0,
+ total_value REAL NOT NULL DEFAULT 0,
+ category TEXT NOT NULL,
+ destination TEXT NOT NULL CHECK(destination IN ('INGREDIENTE','INSUMO','IGNORAR')),
+ target_name TEXT,
+ factor REAL NOT NULL DEFAULT 1,
+ base_qty REAL NOT NULL DEFAULT 0,
+ base_unit TEXT,
+ batch TEXT,
+ expiry TEXT,
+ UNIQUE(invoice_id,item_number)
+);
