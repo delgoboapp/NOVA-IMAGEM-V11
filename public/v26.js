@@ -352,26 +352,48 @@ function v26ReportExport(kind){const r=v26R,{days,rows}=v26ReportData();if(!rows
 /* =================== Importar colaboradores (Excel/CSV) ============= */
 let v26Imp=null;
 function v26PickImport(){const i=document.createElement('input');i.type='file';i.accept='.xlsx,.csv,.txt';i.onchange=async()=>{const file=i.files?.[0];if(!file)return;try{v26ParseImport(await v25ReadFile(file),file.name);}catch(e){notify('Não foi possível ler o arquivo: '+e.message,true);}};i.click();}
+/* 2.7: importador de colaboradores aceita a relação da folha (Senior e similares):
+   Matrícula/Cadastro, Situação, coluna única "FUNÇÃO - SETOR" e coluna Empresa/Granja.
+   Acha quem já existe pela matrícula e, se não tiver, pelo nome. Lê a primeira aba do Excel. */
+const V26_SETORES={CRECHE:'Creche',MATERNIDADE:'Maternidade',GESTACAO:'Gestação',TERMINACAO:'Terminação','FABRICA DE RACAO':'Fábrica de ração',FABRICA:'Fábrica de ração',MANUTENCAO:'Manutenção',ESCRITORIO:'Escritório',ADMINISTRACAO:'Administração',COPA:'Copa',JARDINAGEM:'Jardinagem',REPRODUCAO:'Reprodução',SANIDADE:'Sanidade','PRE-CRECHE':'Pré-creche',RECRIA:'Recria',CRESCIMENTO:'Crescimento',PORTARIA:'Portaria',LIMPEZA:'Limpeza',COZINHA:'Cozinha',REFEITORIO:'Refeitório'};
+function v26Title(t){return String(t||'').toLowerCase().replace(/(^|[\s/(-])([a-zà-ú])/g,(m,a,b)=>a+b.toUpperCase());}
+function v26Setor(raw){const t=String(raw||'').trim();if(!t)return '';const k=v25N(t);
+ const known=[...(data.records['Cargos e setores']||[]).map(x=>x.Setor),...(data.records['Colaboradores']||[]).map(x=>x['Setor principal'])].filter(Boolean);
+ const hit=known.find(x=>v25N(x)===k);if(hit)return hit;return V26_SETORES[k]||v26Title(t);}
+function v26Situacao(raw){const k=v25N(raw||'');if(!k)return {sit:'',orig:''};
+ if(/TRABALHANDO|^ATIVO|NORMAL|FERIAS/.test(k))return {sit:'Ativo',orig:raw};
+ if(/DEMIT|DESLIG|RESCIS|DISPENS/.test(k))return {sit:'Desligado',orig:raw};
+ return {sit:'Afastado',orig:raw};}
 function v26ParseImport(raw,name){raw=(raw||[]).map(r=>(r||[]).map(c=>typeof c==='number'?String(c):String(c??'').trim()));
  let h=raw.findIndex((r,i)=>i<20&&r.some(c=>/^NOME/.test(v25N(c))));const N=h>=0?raw[h].map(v25N):[];
  const col=(re,def)=>{const i=N.findIndex(x=>re.test(x));return i>=0?i:h>=0?-1:def;};
- const C={nome:col(/^NOME|COLABORADOR|FUNCIONARIO/,0),cargo:col(/^CARGO|FUNCAO/,1),setor:col(/^SETOR|DEPARTAMENTO|AREA/,2),tel:col(/TELEFONE|CELULAR|WHATS|FONE|CONTATO/,3)};
+ const combo=N.findIndex(x=>/(FUNCAO|CARGO).*SETOR/.test(x));
+ const C={nome:col(/^NOME|COLABORADOR|FUNCIONARIO/,0),cargo:combo>=0?-1:col(/^CARGO|FUNCAO/,1),setor:combo>=0?-1:col(/^SETOR|DEPARTAMENTO|^AREA/,2),tel:col(/TELEFONE|CELULAR|WHATS|FONE|CONTATO/,3),
+  mat:col(/MATRICULA|^CADASTRO|^CHAPA|^REGISTRO|^CODIGO/,-1),sit:col(/SITUACAO|^STATUS/,-1),emp:col(/^EMPRESA|^GRANJA|^UNIDADE|^FILIAL/,-1)};
  const staff=data.records['Colaboradores']||[];const seen=new Set();const rows=[];
  for(const r of raw.slice(h+1)){const g=i=>i>=0?(r[i]||'').trim():'';const nome=g(C.nome).replace(/\s+/g,' ');if(!nome)continue;const key=v25N(nome);
-  const v={'Nome completo':nome,Cargo:g(C.cargo),'Setor principal':g(C.setor),Telefone:g(C.tel)};
-  if(seen.has(key)){rows.push({v,st:'Repetido no arquivo'});continue;}seen.add(key);
-  const old=staff.find(x=>v25N(x['Nome completo'])===key);
-  if(!old){rows.push({v,st:'Novo'});continue;}
-  const ch=['Cargo','Setor principal','Telefone'].filter(k=>v[k]&&v[k]!==(old[k]||''));rows.push({v,old,st:ch.length?'Atualizar':'Sem alteração',ch});}
- if(!rows.length)return notify('Nenhum colaborador encontrado. A planilha precisa de uma coluna "Nome" (e de preferência Cargo, Setor e Telefone).',true);
- v26Imp={rows,name};const n=k=>rows.filter(x=>x.st===k).length;
- v25Modal('v26-imp','Importar colaboradores',`<p>Arquivo <b>${esc(name)}</b>: ${rows.length} linha(s) · <b>${n('Novo')}</b> novos · <b>${n('Atualizar')}</b> para atualizar · ${n('Sem alteração')} sem alteração${n('Repetido no arquivo')?` · ${n('Repetido no arquivo')} repetidos (ignorados)`:''}</p>
- <p class="muted">O nome é usado para achar quem já existe. Campos vazios na planilha não apagam o que já está cadastrado.</p>
- <div class="table-scroll v26-scroll"><table class="data-table"><thead><tr><th>Situação</th><th>Nome</th><th>Cargo</th><th>Setor</th><th>Telefone</th></tr></thead><tbody>${rows.map(x=>`<tr class="${x.st==='Sem alteração'||x.st==='Repetido no arquivo'?'v25-canceled':''}"><td>${esc(x.st)}${x.ch?.length?`<small> (${esc(x.ch.join(', '))})</small>`:''}</td><td>${esc(x.v['Nome completo'])}</td><td>${esc(x.v.Cargo)}</td><td>${esc(x.v['Setor principal'])}</td><td>${esc(x.v.Telefone)}</td></tr>`).join('')}</tbody></table></div>`,
+  let cargo=g(C.cargo),setor=g(C.setor);
+  if(combo>=0){const t=g(combo),p=t.lastIndexOf(' - ');if(p>0){cargo=t.slice(0,p).trim();setor=t.slice(p+3).trim();}else cargo=t;}
+  const mat=g(C.mat).replace(/\.0+$/,''),si=v26Situacao(g(C.sit));
+  const v={'Nome completo':nome,Matrícula:mat,Cargo:cargo,'Setor principal':v26Setor(setor),Telefone:g(C.tel),Situação:si.sit};
+  if(si.sit&&si.sit!=='Ativo')v['Situação na folha']=si.orig;
+  const emp=g(C.emp);
+  const dupKey=mat?'M'+mat:'N'+key;if(seen.has(dupKey)){rows.push({v,emp,st:'Repetido no arquivo'});continue;}seen.add(dupKey);
+  const byMat=mat?staff.find(x=>String(x.Matrícula||'').trim()===mat):null,byName=staff.find(x=>v25N(x['Nome completo'])===key);
+  if(byMat&&v25N(byMat['Nome completo'])!==key){rows.push({v,emp,st:'Conflito',ch:[`matrícula ${mat} já é de ${byMat['Nome completo']}`]});continue;}
+  const old=byMat||byName;
+  if(!old){rows.push({v,emp,st:'Novo'});continue;}
+  const ch=['Matrícula','Cargo','Setor principal','Telefone','Situação','Situação na folha'].filter(k=>v[k]&&v[k]!==(old[k]||''));rows.push({v,emp,old,st:ch.length?'Atualizar':'Sem alteração',ch});}
+ if(!rows.length)return notify('Nenhum colaborador encontrado. A planilha precisa de uma coluna "Nome" (e de preferência Matrícula, Cargo, Setor, Situação e Telefone).',true);
+ v26Imp={rows,name};const n=k=>rows.filter(x=>x.st===k).length;const emps=[...new Set(rows.map(x=>x.emp).filter(Boolean))];
+ const hasMat=rows.some(x=>x.v.Matrícula),hasSit=rows.some(x=>x.v.Situação),afast=rows.filter(x=>x.v.Situação&&x.v.Situação!=='Ativo').length;
+ v25Modal('v26-imp','Importar colaboradores',`<p>Arquivo <b>${esc(name)}</b>${emps.length?` · empresa/granja na planilha: <b>${esc(emps.join(', '))}</b>`:''}: ${rows.length} linha(s) · <b>${n('Novo')}</b> novos · <b>${n('Atualizar')}</b> para atualizar · ${n('Sem alteração')} sem alteração${n('Repetido no arquivo')?` · ${n('Repetido no arquivo')} repetidos (ignorados)`:''}${n('Conflito')?` · <b style="color:#b45309">${n('Conflito')} com matrícula já usada por outra pessoa (não serão importados)</b>`:''}${afast?` · <b>${afast}</b> afastado(s)/desligado(s)`:''}</p>
+ <p class="muted">Os colaboradores entram na granja <b>${esc(sessionUser?.farmName||'')}</b>. Quem já existe é encontrado pela ${hasMat?'matrícula e, se não houver, pelo nome':'nome'}. Campos vazios na planilha não apagam o que já está cadastrado.${emps.length>1?' <b>Atenção:</b> a planilha tem mais de uma empresa/granja; importe cada granja logado nela.':''} Só a primeira aba do Excel é lida.</p>
+ <div class="table-scroll v26-scroll"><table class="data-table"><thead><tr><th>Situação no AgroVelyx</th>${hasMat?'<th>Matrícula</th>':''}<th>Nome</th><th>Cargo</th><th>Setor</th>${hasSit?'<th>Situação</th>':''}<th>Telefone</th></tr></thead><tbody>${rows.map(x=>`<tr class="${x.st==='Sem alteração'||x.st==='Repetido no arquivo'||x.st==='Conflito'?'v25-canceled':''}"><td>${x.st==='Conflito'?'<b style="color:#b45309">Conflito</b>':esc(x.st)}${x.ch?.length?`<small> (${esc(x.ch.join(', '))})</small>`:''}</td>${hasMat?`<td>${esc(x.v.Matrícula)}</td>`:''}<td>${esc(x.v['Nome completo'])}</td><td>${esc(x.v.Cargo)}</td><td>${esc(x.v['Setor principal'])}</td>${hasSit?`<td>${esc(x.v.Situação)}${x.v['Situação na folha']?`<small> (${esc(x.v['Situação na folha'])})</small>`:''}</td>`:''}<td>${esc(x.v.Telefone)}</td></tr>`).join('')}</tbody></table></div>`,
  `<button type="button" class="secondary-button" data-v26="impModel">Baixar modelo</button><button type="button" class="secondary-button" data-v25="close" data-target="v26-imp">Cancelar</button><button type="button" class="primary-button" data-v26="impRun" ${n('Novo')+n('Atualizar')?'':'disabled'}>Importar ${n('Novo')+n('Atualizar')} colaborador(es)</button>`);v26Wide('v26-imp');}
-async function v26RunImport(btn){if(!v26Imp)return;const todo=v26Imp.rows.filter(x=>x.st==='Novo'||x.st==='Atualizar');btn.disabled=true;
- const res=await v252Pool(todo,async x=>{if(x.old){const upd={};for(const k of x.ch)upd[k]=x.v[k];await storeSpecial('Colaboradores',upd,x.old._id,x.old);}else{const v={...x.v,Situação:'Ativo'};for(const k of Object.keys(v))if(v[k]==='')delete v[k];await storeSpecial('Colaboradores',v);}},n=>{btn.textContent=`Importando ${n}/${todo.length}...`;});
- v25Close('v26-imp');v26Imp=null;render();notify(`Importação concluída: ${res.done} colaborador(es)${res.fail?` · ${res.fail} com erro (tente de novo)`:''}.`,!!res.fail);}
+async function v26RunImport(btn){if(!v26Imp)return;const todo=v26Imp.rows.filter(x=>x.st==='Novo'||x.st==='Atualizar');btn.disabled=true;const errs=[];
+ const res=await v252Pool(todo,async x=>{try{if(x.old){const upd={};for(const k of x.ch)upd[k]=x.v[k];await storeSpecial('Colaboradores',upd,x.old._id,x.old);}else{const v={...x.v,Situação:x.v.Situação||'Ativo'};for(const k of Object.keys(v))if(v[k]==='')delete v[k];await storeSpecial('Colaboradores',v);}}catch(e){errs.push(x.v['Nome completo']+': '+(e.message||e));throw e;}},n=>{btn.textContent=`Importando ${n}/${todo.length}...`;});
+ v25Close('v26-imp');v26Imp=null;render();notify(`Importação concluída: ${res.done} colaborador(es)${res.fail?` · ${res.fail} com erro: ${errs.slice(0,3).join(' | ')}`:''}.`,!!res.fail);}
 
 /* ============================ Integração =========================== */
 const v26OldRenderRecords=renderRecords;
@@ -407,7 +429,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-v26]
  case 'repCsvDays':v26ReportExport('csvDays');break;
  case 'import':v26PickImport();break;
  case 'impRun':await v26RunImport(b);break;
- case 'impModel':v25Download(v26Csv([['Nome','Cargo','Setor','Telefone'],['Maria da Silva','Auxiliar de produção','Maternidade','(41) 99999-0000']]),'Modelo_colaboradores.csv');break;
+ case 'impModel':v25Download(v26Csv([['Matrícula','Nome','Cargo','Setor','Situação','Telefone'],['1001','Maria da Silva','Auxiliar de produção','Maternidade','Trabalhando','(41) 99999-0000']]),'Modelo_colaboradores.csv');break;
  }}catch(err){b.disabled=false;notify(err.message||String(err),true);}},true);
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='v26-week'&&t.value){v26S.week=v26Mon(t.value);render();}

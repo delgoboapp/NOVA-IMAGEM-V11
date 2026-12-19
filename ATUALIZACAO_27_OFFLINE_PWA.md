@@ -49,3 +49,15 @@
 3. Feche o app, abra de novo (ainda no modo avião): o lançamento continua lá.
 4. Desligue o modo avião. Em até 15 segundos (ou tocando em "Verificar conexão") o tema volta ao verde e aparece "1 lançamento enviado".
 5. Confira o registro no computador.
+
+---
+
+# Também no 2.7 · Importador de colaboradores (RH → Colaboradores → Importar colaboradores)
+Agora aceita a relação de colaboradores do jeito que sai da folha:
+- **Matrícula** (colunas "Cadastro", "Matrícula", "Chapa" ou "Registro").
+- **Situação**: "Trabalhando" e "Férias" viram **Ativo**; "Demitido/Desligado" vira **Desligado**; o resto (Auxílio Doença, Aposentadoria, Licença…) vira **Afastado**, guardando o texto original em "Situação na folha".
+- Coluna única **"FUNÇÃO - SETOR"** é separada em Cargo e Setor. O setor é padronizado (CRECHE → Creche, GESTACAO → Gestação, FABRICA DE RAÇÃO/RACAO → Fábrica de ração…), usando a grafia que já existir no sistema.
+- Quem já existe é encontrado pela **matrícula** e, se não tiver, pelo nome. Reimportar a mesma planilha não duplica nada.
+- Se a matrícula da planilha já pertencer a **outra pessoa** no sistema, a linha aparece como **Conflito** e não é importada.
+- Só a **primeira aba** do Excel é lida. Importe cada granja logado nela.
+- Arquivo alterado: `public/v26.js`.
